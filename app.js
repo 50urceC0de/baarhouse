@@ -468,17 +468,50 @@ scene.add(planeGroup);
 
 // 7. Moving Cars on Beach Rd & Second Rd
 const cars = [];
-const carColors = [0xef4444, 0x3b82f6, 0xfacc15, 0x22c55e, 0xffffff];
+const carColors = [0xef4444, 0x3b82f6, 0xfacc15, 0x22c55e, 0xf8fafc];
+const wheelGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.12, 12);
+wheelGeo.rotateZ(Math.PI / 2);
+const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.8 });
+const headlightMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfef08a, emissiveIntensity: 0.8 });
+const taillightMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.8 });
+
 for (let i = 0; i < 8; i++) {
-  const car = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 0.45, 1.4),
-    new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.4 })
+  const car = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.28, 1.45),
+    new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.25, metalness: 0.45 })
   );
+  body.position.y = 0.22;
+  body.castShadow = true;
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.22, 0.78), glassMat);
+  cabin.position.set(0, 0.45, -0.05);
+  cabin.castShadow = true;
+
+  const fl = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.05), headlightMat);
+  fl.position.set(-0.22, 0.22, 0.73);
+  const fr = fl.clone();
+  fr.position.x = 0.22;
+
+  const rl = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.05), taillightMat);
+  rl.position.set(-0.22, 0.22, -0.73);
+  const rr = rl.clone();
+  rr.position.x = 0.22;
+
+  car.add(body, cabin, fl, fr, rl, rr);
+
+  [[-0.34, 0.14, 0.42], [0.34, 0.14, 0.42], [-0.34, 0.14, -0.42], [0.34, 0.14, -0.42]].forEach((wp) => {
+    const w = new THREE.Mesh(wheelGeo, wheelMat);
+    w.position.set(...wp);
+    car.add(w);
+  });
+
   const onBeachRd = i % 2 === 0;
   const x = onBeachRd ? -12 : -3;
   const z = -42 + i * 10;
-  car.position.set(x, 1.72, z);
-  car.castShadow = true;
+  car.position.set(x, 1.5, z);
+  if (!onBeachRd) car.rotation.y = Math.PI;
   scene.add(car);
   cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3) });
 }
