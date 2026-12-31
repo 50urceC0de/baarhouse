@@ -534,7 +534,23 @@ function groundHeightAt(x, z) {
   }
   return h;
 }
+// Every road footprint, so building placement can be audited against
+// roads: no building may intersect a road (the Central mall block used
+// to sit on Beach Road/Klang with cars driving through its edge).
+const roadRects = [];
+function rectsOverlap(a, b, margin = 0) {
+  return a.minX < b.maxX + margin && a.maxX > b.minX - margin &&
+         a.minZ < b.maxZ + margin && a.maxZ > b.minZ - margin;
+}
+function hitsRoad(rect, margin = 0.15) {
+  return roadRects.some(r => rectsOverlap(rect, r, margin));
+}
 function addRoad(x, z, w, l, rotY = 0, isCrossStreet = false) {
+  // Axis-aligned footprint (the one rotated road, Jomtien, is far from
+  // every building row; its AABB is a safe over-approximation).
+  const c = Math.abs(Math.cos(rotY)), s = Math.abs(Math.sin(rotY));
+  const hw = (w * c + l * s) / 2, hd = (w * s + l * c) / 2;
+  roadRects.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
   groundSurfaces.push({ x, z, w: w + 0.9, l: l + 0.9, rotY, h: 1.45 });
   groundSurfaces.push({ x, z, w, l, rotY, h: isCrossStreet ? 1.505 : 1.515 });
   const sw = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.08, l + 0.9), sidewalkMat);
@@ -740,6 +756,13 @@ function rand() {
 
 // Continuous venue rows lining both sides of the streets, shoulder to
 // shoulder like Walking Street in the short — no gaps, no towers.
+// Landmark plots reserved before venue rows are laid out, sized to fit
+// the clear block between Beach Road (x -13.8..-10.2) and Second Road
+// (x -4.6..-1.4) and between cross streets — never on a road.
+const landmarkPlots = [
+  { minX: -9.7, maxX: -5.1, minZ: -7.5, maxZ: -1.5 },   // Central Pattaya
+  { minX: -9.7, maxX: -5.1, minZ: -41.0, maxZ: -36.0 }, // Terminal 21
+];
 function venueRow(x0, z0, x1, z1, facing) {
   const dx = x1 - x0, dz = z1 - z0;
   const len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len;
@@ -747,12 +770,16 @@ function venueRow(x0, z0, x1, z1, facing) {
   while (t < len - 1.6) {
     const w = 1.8 + rand() * 1.1;
     const cx = x0 + ux * (t + w / 2), cz = z0 + uz * (t + w / 2);
-    const b = createBuilding(cx, cz, w, 1.7, 2.6);
-    b.rotation.y = facing;
     const alongX = Math.abs(ux) > Math.abs(uz);
     const hw = (alongX ? w : 1.7) / 2, hd = (alongX ? 1.7 : w) / 2;
-    colliders.push({ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd });
+    const rect = { minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd };
     t += w + 0.55; // real gaps/alleys between venues, not a solid black wall
+    // Audit: skip any venue that would sit on a road (rows used to run
+    // straight across cross sois and Third Road) or inside a landmark.
+    if (hitsRoad(rect) || landmarkPlots.some(p => rectsOverlap(rect, p, 0.1))) continue;
+    const b = createBuilding(cx, cz, w, 1.7, 2.6);
+    b.rotation.y = facing;
+    colliders.push(rect);
   }
 }
 // Walking Street itself (x=-12): venue fronts ~4.7 apart, wide clear
@@ -1017,7 +1044,7 @@ const landmarksData = [
     name: 'Central Pattaya',
     category: 'Shopping & Dining',
     color: 0x38bdf8,
-    pos: [-9, 6.5, -10],
+    pos: [-7.4, 6.5, -4.5],
     viewPos: [-28, 22, -4],
     desc: 'Iconic beachfront shopping mall between Beach Road and Second Road, featuring ocean-view dining and entertainment.',
     meta: 'Beach Road • Central Pattaya'
@@ -1047,7 +1074,7 @@ const landmarksData = [
     name: 'Terminal 21 Pattaya',
     category: 'Shopping & Landmark',
     color: 0xa855f7,
-    pos: [-6, 6.0, -34],
+    pos: [-7.4, 6.0, -38.5],
     viewPos: [-26, 22, -26],
     desc: 'Airport-themed shopping mall in North Pattaya, famous for its outdoor full-scale airplane display and Eiffel Tower.',
     meta: 'North Pattaya • Dolphin Roundabout'
@@ -1143,11 +1170,16 @@ templeBase.position.set(-15, 4.8, -62);
 templeBase.castShadow = true;
 scene.add(templeBase);
 
-// 3. Central Pattaya Mall block
-createBuilding(-9, -10, 5.5, 7.5, 6.2, 0xdfe6ea); colliders.push({minX:-11.75,maxX:-6.25,minZ:-13.75,maxZ:-6.25});
+// 3. Central Pattaya Mall block — was 5.5x7.5 at (-9,-10), sitting on
+// Beach Road and Klang with Beach Road cars clipping through its west
+// edge. Now fits its reserved plot between Beach/Second Roads and
+// between Klang/soi cross streets, clear of every road and traffic lane.
+createBuilding(-7.4, -4.5, 4.6, 6.0, 6.2, 0xdfe6ea); colliders.push({minX:-9.7,maxX:-5.1,minZ:-7.5,maxZ:-1.5});
 
-// 4. Terminal 21 block + Airplane
-createBuilding(-6, -34, 5.0, 5.5, 5.5, 0xe8dcc8); colliders.push({minX:-8.5,maxX:-3.5,minZ:-36.75,maxZ:-31.25});
+// 4. Terminal 21 block + Airplane — was 5.0x5.5 at (-6,-34), overlapping
+// Second Road and Pattaya Nuea. Now on its reserved plot north of Nuea,
+// clear of Beach/Second Roads and the cross sois.
+createBuilding(-7.4, -38.5, 4.6, 5.0, 5.5, 0xe8dcc8); colliders.push({minX:-9.7,maxX:-5.1,minZ:-41.0,maxZ:-36.0});
 const planeGroup = new THREE.Group();
 const fuselage = new THREE.Mesh(
   new THREE.CylinderGeometry(0.35, 0.35, 3.2, 8),
@@ -1159,7 +1191,7 @@ const wings = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 })
 );
 planeGroup.add(fuselage, wings);
-planeGroup.position.set(-9.5, 2.2, -34);
+planeGroup.position.set(-7.4, 6.9, -38.5); // roof display, was parked on Pattaya Nuea road
 planeGroup.rotation.y = 0.4;
 scene.add(planeGroup);
 
