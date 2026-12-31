@@ -188,9 +188,9 @@ const landShape = new THREE.Shape();
 landShape.moveTo(-12, -90);
 landShape.bezierCurveTo(-18, -50, -22, -10, -14, 25); // Pattaya Bay curve
 landShape.bezierCurveTo(-10, 42, -26, 52, -24, 68);  // Pratumnak headland
-landShape.lineTo(-14, 95);                           // Jomtien coast
-landShape.lineTo(95, 95);
-landShape.lineTo(95, -90);
+landShape.lineTo(-14, 90);                           // Jomtien coast
+landShape.lineTo(28, 90);
+landShape.lineTo(28, -72);
 landShape.closePath();
 
 const landGeo = new THREE.ExtrudeGeometry(landShape, {
@@ -711,8 +711,8 @@ function animate() {
     const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 6.0 : 3.2;
     const step = moveDir.clone().multiplyScalar(speed * dt);
     player.position.add(step);
-    player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 85);
-    player.position.z = THREE.MathUtils.clamp(player.position.z, -82, 85);
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 27);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -70, 85);
 
     if (walkMode) {
       const backX = -Math.sin(player.rotation.y);
