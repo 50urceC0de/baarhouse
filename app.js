@@ -188,6 +188,10 @@ function createGroundTexture() {
   return tex;
 }
 const groundTexture = createGroundTexture();
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+buildingTextures.map.anisotropy = maxAniso;
+roadTexture.anisotropy = maxAniso;
+groundTexture.anisotropy = maxAniso;
 
 // --- Ocean (Pattaya Bay) ---
 const oceanGeo = new THREE.PlaneGeometry(320, 320, 48, 48);
