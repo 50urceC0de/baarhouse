@@ -182,7 +182,7 @@ function createFacadeVariant(seed, base, trim, glassTone){
   const cols=4,rows=4,cw=512/cols,ch=512/rows;
   for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
     const x=col*cw+22,y=r*ch+20,w=cw-44,h=ch-52;
-    const balcony=rng()>0.55;
+    const balcony=rng()>0.32;
     // recess shadow + frame
     ctx.fillStyle='rgba(30,28,24,0.55)';ctx.fillRect(x-4,y-3,w+8,h+7);
     ctx.fillStyle=trim;ctx.fillRect(x-3,y-3,w+6,h+6);
@@ -212,8 +212,13 @@ function createFacadeVariant(seed, base, trim, glassTone){
       ctx.strokeStyle='rgba(35,38,42,0.9)';ctx.lineWidth=2;
       for(let bx=x-8;bx<x+w+8;bx+=7){ctx.beginPath();ctx.moveTo(bx,y+h-16);ctx.lineTo(bx,y+h+10);ctx.stroke();}
       ctx.beginPath();ctx.moveTo(x-10,y+h-16);ctx.lineTo(x+w+10,y+h-16);ctx.stroke();
+      if(rng()>0.55){ // laundry / towels on the balcony rail, very Pattaya
+        const cloth=['#e4572e','#2e86ab','#f2c14e','#e8e8e8','#7fb069'];
+        for(let ci=0;ci<3;ci++){ctx.fillStyle=cloth[Math.floor(rng()*cloth.length)];
+          ctx.fillRect(x+4+ci*(w/3),y+h-15,w/4,13+rng()*8);}
+      }
     }
-    if(rng()>0.62){ // outdoor AC unit beside window
+    if(rng()>0.38){ // outdoor AC unit beside window (dense on Pattaya facades)
       const ax=x+w-16,ay=y+h-2;
       ctx.fillStyle='#cfd4d6';ctx.fillRect(ax,ay,26,18);
       ctx.strokeStyle='rgba(90,95,100,0.8)';ctx.lineWidth=1;ctx.strokeRect(ax,ay,26,18);
@@ -224,6 +229,10 @@ function createFacadeVariant(seed, base, trim, glassTone){
     bctx.strokeStyle='#c8c8c8';bctx.lineWidth=4;bctx.strokeRect(x,y,w,h);
     if(rng()>0.42){ectx.fillStyle=rng()>0.22?'#ffd98a':'#bfe3ff';ectx.fillRect(x+3,y+3,w-6,h-6);}
   }
+  // tangled service cables stapled across the facade
+  ctx.strokeStyle='rgba(25,25,28,0.55)';
+  for(let i=0;i<7;i++){const y0=rng()*512;ctx.lineWidth=1+rng()*1.6;ctx.beginPath();
+    ctx.moveTo(0,y0);ctx.bezierCurveTo(150,y0+14-rng()*28,360,y0+14-rng()*28,512,y0+(rng()-0.5)*30);ctx.stroke();}
   // darker weathered base band
   const bg=ctx.createLinearGradient(0,452,0,512);
   bg.addColorStop(0,'rgba(50,46,40,0)');bg.addColorStop(1,'rgba(50,46,40,0.35)');
@@ -234,11 +243,14 @@ function createFacadeVariant(seed, base, trim, glassTone){
   return {map:mk(c,true),emissiveMap:mk(ec,true),bumpMap:mk(bc,false)};
 }
 
+// Pattaya road palette (Soi Buakhao / Second Road / Beach Road reference):
+// sun-faded cream, mint, peach, pale yellow and washed blue/pink shophouses,
+// never clean white towers.
 const FACADE_STYLES=[
-  ['#d8d2c4','#f2eee4','#a8c4d4'],['#c9cdd1','#eef0f2','#9db8cc'],
-  ['#e3d5b8','#f6ecd4','#a8c4d4'],['#b9c4c9','#e6ecee','#8fb0c4'],
-  ['#d9c8b4','#f3e8d8','#a3bfd2'],['#c4c9bd','#eef0e6','#9db8cc'],
-  ['#cfd8e2','#f0f4f8','#8fb4cc'],['#e0d8ce','#f6f1e8','#a8c4d4']
+  ['#e6d7b8','#f7ecd2','#8fb4c4'],['#cfe0d2','#eef4e8','#7fa8b8'],
+  ['#ecc9a8','#f9e8d2','#93b4c2'],['#d8e2e4','#f2f4ee','#7ea6bc'],
+  ['#e8d9a0','#f8efc8','#8fb0be'],['#e4c4bc','#f6e4dc','#86aabe'],
+  ['#c9d8e8','#eef2f6','#7ea8c4'],['#ddd2ba','#f4ecd8','#92b2c0']
 ];
 const facadeVariants=FACADE_STYLES.map((st,i)=>createFacadeVariant(1000+i*7919,st[0],st[1],st[2]));
 
@@ -528,6 +540,47 @@ addRoad(5, 14, 38, 1.4, 0);
 const buildingColors = [0xe2e8f0, 0xcbd5e1, 0x94a3b8, 0xfef3c7, 0xe0f2fe, 0xf1f5f9];
 const buildingMats = [];
 
+// --- Pattaya shop signboards ---
+// Big saturated boards in Thai + English are the defining look of Soi
+// Buakhao / Second Road: massage, pharmacy, hotel, bar, cafe, tattoo,
+// currency exchange. Procedural canvas signs, emissive at night.
+const SIGN_DEFS=[
+  ['MASSAGE','นวด','#c1272d','#ffffff'],['PHARMACY','ยา','#ffffff','#c1272d'],
+  ['HOTEL','โรงแรม','#14477d','#ffd23f'],['BAR','บาร์','#14141c','#ff4d6d'],
+  ['CAFE','กาแฟ','#0f6b4f','#ffffff'],['TATTOO','สัก','#f2c14e','#14141c'],
+  ['EXCHANGE','แลกเงิน','#0b5fa5','#ffffff'],['RESTAURANT','อาหาร','#e4572e','#ffffff'],
+  ['MART','ร้านค้า','#ffffff','#0f8a4d'],['ROOMS','ห้องพัก','#5b2a86','#ffffff']
+];
+function createSignTexture(def,vertical=false){
+  const c=document.createElement('canvas');
+  c.width=vertical?128:512;c.height=vertical?512:128;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle=def[2];ctx.fillRect(0,0,c.width,c.height);
+  ctx.strokeStyle=def[3];ctx.lineWidth=8;ctx.strokeRect(6,6,c.width-12,c.height-12);
+  ctx.fillStyle=def[3];ctx.textAlign='center';ctx.textBaseline='middle';
+  if(vertical){
+    ctx.save();ctx.translate(64,256);ctx.rotate(-Math.PI/2);
+    ctx.font='bold 62px sans-serif';ctx.fillText(def[0],0,0);ctx.restore();
+  }else{
+    ctx.font='bold 58px sans-serif';ctx.fillText(def[0],256,44);
+    ctx.font='bold 40px sans-serif';ctx.fillText(def[1],256,96);
+  }
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=maxAniso;return t;
+}
+const signMats=SIGN_DEFS.map(def=>{
+  const tex=createSignTexture(def);
+  const m=new THREE.MeshStandardMaterial({map:tex,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:0,roughness:0.55});
+  buildingMats.push(m);return m;
+});
+const bladeSignMats=SIGN_DEFS.map(def=>{
+  const tex=createSignTexture(def,true);
+  const m=new THREE.MeshStandardMaterial({map:tex,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:0,roughness:0.55,side:THREE.DoubleSide});
+  buildingMats.push(m);return m;
+});
+const awningMats=[0x0f8a6d,0xc1272d,0xe4572e,0x14477d,0xf2c14e,0x7a4fa3].map(col=>
+  new THREE.MeshStandardMaterial({color:col,roughness:0.85,side:THREE.DoubleSide}));
+const shopGlassMat=new THREE.MeshStandardMaterial({color:0x22333d,roughness:0.22,metalness:0.35});
+
 const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture, roughness: 0.96 });
 const parapetMat = new THREE.MeshStandardMaterial({ color: 0xcfc9bc, roughness: 0.9 });
 const roofUnitMat = new THREE.MeshStandardMaterial({ color: 0xb9bcba, roughness: 0.7, metalness: 0.25 });
@@ -587,16 +640,32 @@ function createBuilding(x, z, w, d, h, colorHex) {
     unit.castShadow = true;
     scene.add(unit);
   }
-  // Ground-floor podium / shopfront band on taller buildings
-  if (h > 4) {
-    const podium = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.22, 0.55, d + 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.35, metalness: 0.3 })
-    );
-    podium.position.set(x, 1.15 + 0.27, z);
-    podium.castShadow = true; podium.receiveShadow = true;
-    scene.add(podium);
+  // Pattaya shophouse ground floor on every building: dark glass shopfront,
+  // a big saturated signboard band, a sloped awning over the pavement and a
+  // vertical blade sign sticking out over the street.
+  const shopfront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.62, d + 0.16), shopGlassMat);
+  shopfront.position.set(x, 1.15 + 0.31, z);
+  shopfront.castShadow = true; shopfront.receiveShadow = true;
+  scene.add(shopfront);
+  const signMat = signMats[idx % signMats.length];
+  for (const side of [1, -1]) {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.34, 0.07),
+      [signMat, signMat, signMat, signMat, signMat, signMat]);
+    board.position.set(x, 1.15 + 0.82, z + side * (d / 2 + 0.13));
+    board.castShadow = true;
+    scene.add(board);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, 0.045, 0.55),
+      awningMats[idx % awningMats.length]);
+    awning.position.set(x, 1.15 + 0.60, z + side * (d / 2 + 0.34));
+    awning.rotation.x = side * 0.38;
+    awning.castShadow = true; awning.receiveShadow = true;
+    scene.add(awning);
   }
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.05, 0.30),
+    bladeSignMats[(idx * 3 + 1) % bladeSignMats.length]);
+  blade.position.set(x + w / 2 + 0.10, 1.15 + Math.min(h - 0.4, 1.75), z + d / 2 + 0.28);
+  blade.castShadow = true;
+  scene.add(blade);
   return b;
 }
 
@@ -614,10 +683,13 @@ for (let gx = -8; gx <= 18; gx += 4.2) {
     if (Math.abs(gz + 12) < 2.2 || Math.abs(gz + 34) < 2.2 || Math.abs(gz - 14) < 2.2) continue;
     if (Math.abs(gx + 3) < 2.0) continue;
 
-    const w = 1.6 + rand() * 1.8;
-    const d = 1.6 + rand() * 1.8;
+    const w = 1.5 + rand() * 1.5;
+    const d = 1.6 + rand() * 1.6;
     const nearBeach = gx < -2;
-    const h = nearBeach ? 3 + rand() * 10 : 1.8 + rand() * 5.5;
+    // Pattaya roads are 3-5 floor shophouses; only an occasional hotel /
+    // condo tower rises behind them. No generic white tower blocks.
+    const tower = rand() < (nearBeach ? 0.14 : 0.05);
+    const h = tower ? 6.5 + rand() * 5.5 : 1.9 + rand() * 2.5;
     createBuilding(gx + (rand() - 0.5) * 1.2, gz + (rand() - 0.5) * 1.2, w, d, h);
   }
 }
@@ -785,10 +857,10 @@ templeBase.castShadow = true;
 scene.add(templeBase);
 
 // 3. Central Pattaya Mall block
-createBuilding(-9, -10, 5.5, 7.5, 6.2, 0x38bdf8);
+createBuilding(-9, -10, 5.5, 7.5, 6.2, 0xdfe6ea);
 
 // 4. Terminal 21 block + Airplane
-createBuilding(-6, -34, 5.0, 5.5, 5.5, 0xc084fc);
+createBuilding(-6, -34, 5.0, 5.5, 5.5, 0xe8dcc8);
 const planeGroup = new THREE.Group();
 const fuselage = new THREE.Mesh(
   new THREE.CylinderGeometry(0.35, 0.35, 3.2, 8),
@@ -881,23 +953,122 @@ for (let z = 54; z <= 84; z += 6) {
 }
 const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6);
 const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5c42, roughness: 0.95 });
-const crownGeo = new THREE.ConeGeometry(1.1, 1.0, 6);
+const crownGeo = new THREE.IcosahedronGeometry(1.05, 1);
 const crownMat = new THREE.MeshStandardMaterial({ color: 0x2e7d43, roughness: 0.95, flatShading: true });
 
 const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palmPositions.length);
 const crowns = new THREE.InstancedMesh(crownGeo, crownMat, palmPositions.length);
 const dummy = new THREE.Object3D();
 palmPositions.forEach((p, i) => {
+  const lean = ((i * 37) % 10 - 5) * 0.018;
+  dummy.rotation.set(0, i * 1.7, lean);
+  dummy.scale.set(1, 1, 1);
   dummy.position.set(p[0], p[1] + 1.2, p[2]);
   dummy.updateMatrix();
   trunks.setMatrixAt(i, dummy.matrix);
-  dummy.position.set(p[0], p[1] + 2.6, p[2]);
+  dummy.position.set(p[0] - lean * 2.4, p[1] + 2.55, p[2]);
+  dummy.scale.set(1.25, 0.42, 1.25); // flattened frond crown
   dummy.updateMatrix();
   crowns.setMatrixAt(i, dummy.matrix);
+  dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0);
 });
 trunks.castShadow = true;
 crowns.castShadow = true;
 scene.add(trunks, crowns);
+
+// --- Pattaya street furniture: overhead wire bundles, parked motorbikes,
+// blue songthaew baht buses ---
+{
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x6b6259, roughness: 0.9 });
+  const wirePts = [];
+  const wireRuns = [
+    { x: -10.6, z0: -46, z1: 20 }, { x: -4.6, z0: -46, z1: 20 },
+    { x: -1.4, z0: -46, z1: 20 }, { x: 8.6, z0: -46, z1: 20 }
+  ];
+  for (const run of wireRuns) {
+    for (let z = run.z0; z <= run.z1; z += 11) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.4, 6), poleMat);
+      pole.position.set(run.x, 1.15 + 1.7, z);
+      pole.castShadow = true;
+      scene.add(pole);
+      if (z + 11 <= run.z1) {
+        for (let wI = 0; wI < 4; wI++) { // sagging catenary-ish spans
+          const y0 = 4.35 - wI * 0.16, sag = 0.32 + wI * 0.05;
+          let prev = null;
+          for (let k = 0; k <= 8; k++) {
+            const t = k / 8;
+            const pt = [run.x + (wI - 1.5) * 0.05, y0 - Math.sin(t * Math.PI) * sag, z + t * 11];
+            if (prev) wirePts.push(...prev, ...pt);
+            prev = pt;
+          }
+        }
+      }
+    }
+  }
+  const wireGeo = new THREE.BufferGeometry();
+  wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wirePts, 3));
+  scene.add(new THREE.LineSegments(wireGeo,
+    new THREE.LineBasicMaterial({ color: 0x1c1e22, transparent: true, opacity: 0.75 })));
+
+  // Parked motorbikes/scooters lining the kerbs
+  const bikeCols = [0xc1272d, 0x14477d, 0x22262b, 0xe8e8e8, 0x0f8a6d, 0xe4572e];
+  const bikeBodyGeo = new THREE.BoxGeometry(0.16, 0.30, 0.62);
+  const bikeWheelGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.06, 10);
+  bikeWheelGeo.rotateZ(Math.PI / 2);
+  let bikeI = 0;
+  for (const bx of [-10.9, -4.2, -1.8, 8.9]) {
+    for (let z = -44; z <= 18; z += 2.3) {
+      if ((bikeI * 29) % 7 === 0) { bikeI++; continue; }
+      const bike = new THREE.Group();
+      const body = new THREE.Mesh(bikeBodyGeo, new THREE.MeshStandardMaterial({
+        color: bikeCols[bikeI % bikeCols.length], roughness: 0.45, metalness: 0.3 }));
+      body.position.y = 0.30; body.castShadow = true;
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.07, 0.34), wheelMat);
+      seat.position.set(0, 0.48, -0.10);
+      const wf = new THREE.Mesh(bikeWheelGeo, wheelMat); wf.position.set(0, 0.13, 0.30);
+      const wb = new THREE.Mesh(bikeWheelGeo, wheelMat); wb.position.set(0, 0.13, -0.30);
+      bike.add(body, seat, wf, wb);
+      bike.position.set(bx + ((bikeI * 13) % 5 - 2) * 0.07, 1.46, z);
+      bike.rotation.y = ((bikeI * 17) % 10 - 5) * 0.05;
+      scene.add(bike);
+      bikeI++;
+    }
+  }
+
+  // Blue songthaew baht buses on Beach Road and Second Road
+  const bahtBlue = new THREE.MeshStandardMaterial({ color: 0x1450a0, roughness: 0.5, metalness: 0.25 });
+  for (let i = 0; i < 4; i++) {
+    const bus = new THREE.Group();
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.55, 0.85), bahtBlue);
+    cab.position.set(0, 0.48, 0.95); cab.castShadow = true;
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.30, 0.06), glassMat);
+    cabGlass.position.set(0, 0.62, 1.39);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.30, 1.75), bahtBlue);
+    bed.position.set(0, 0.38, -0.35); bed.castShadow = true;
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 1.85),
+      new THREE.MeshStandardMaterial({ color: 0x1b6ac9, roughness: 0.7 }));
+    canopy.position.set(0, 1.02, -0.35); canopy.castShadow = true;
+    bus.add(cab, cabGlass, bed, canopy);
+    for (const px of [-0.40, 0.40]) for (const pz of [-1.18, 0.48]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 6), poleMat);
+      post.position.set(px, 0.75, pz); bus.add(post);
+    }
+    for (const px of [-0.30, 0.30]) { // bench seats in the open back
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 1.55),
+        new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.85 }));
+      bench.position.set(px, 0.55, -0.35); bus.add(bench);
+    }
+    [[-0.38, 0.95], [0.38, 0.95], [-0.38, -0.85], [0.38, -0.85]].forEach((wp) => {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wp[0], 0.16, wp[1]); w.scale.setScalar(1.25); bus.add(w);
+    });
+    const onBeach = i % 2 === 0;
+    bus.position.set(onBeach ? -11.6 : -3.4, 1.5, -38 + i * 19);
+    if (!onBeach) bus.rotation.y = Math.PI;
+    scene.add(bus);
+    cars.push({ mesh: bus, dir: onBeach ? 1 : -1, speed: 3.2 + i * 0.4 });
+  }
+}
 
 // Landmark list (no big 3D pins)
 const landmarkListEl = document.getElementById('landmark-list');
