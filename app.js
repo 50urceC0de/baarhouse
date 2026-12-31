@@ -25,8 +25,8 @@ container.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.maxPolarAngle = Math.PI / 2.15;
-controls.minDistance = 14;
+controls.maxPolarAngle = Math.PI / 2.05;
+controls.minDistance = 3;
 controls.maxDistance = 160;
 controls.target.set(0, 2, 0);
 
@@ -632,7 +632,7 @@ walkModeBtn.addEventListener('click', () => {
   walkMode = !walkMode;
   walkModeBtn.classList.toggle('active', walkMode);
   if (walkMode) {
-    targetCamPos = new THREE.Vector3(player.position.x - 6, player.position.y + 4.5, player.position.z + 6);
+    targetCamPos = new THREE.Vector3(player.position.x - 3.5, player.position.y + 2.4, player.position.z + 3.5);
     targetLookAt = player.position.clone().add(new THREE.Vector3(0, 1.0, 0));
   }
 });
