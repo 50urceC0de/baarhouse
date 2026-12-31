@@ -76,10 +76,12 @@ const skyMat = new THREE.ShaderMaterial({
 });
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(480, 24, 16), skyMat));
 
+const OVERVIEW_FOV = 48;
+const WALK_FOV = 55; // wider at close range so the street stays readable
 const camera = new THREE.PerspectiveCamera(
-  48,
+  OVERVIEW_FOV,
   window.innerWidth / window.innerHeight,
-  0.5,
+  0.1, // close walk camera must not clip nearby walls/character
   600
 );
 camera.position.set(-54, 47, 66); // default overview: farther/higher, no giant close-up
@@ -1661,13 +1663,55 @@ let walkMode = false;
 let playerVelY = 0;
 const walkModeBtn = document.getElementById('walk-mode-btn');
 
+// Close third-person walk camera: near the character, not far above/behind.
+const WALK_CAM_DISTANCE = 2.2;
+const WALK_CAM_HEIGHT = 1.1;
+const WALK_CAM_MIN_DISTANCE = 0.65;
+
+function desiredWalkCameraPosition() {
+  const backX = -Math.sin(player.rotation.y);
+  const backZ = -Math.cos(player.rotation.y);
+  // Slight shoulder offset so the character does not block the centre view.
+  const rightX = Math.cos(player.rotation.y);
+  const rightZ = -Math.sin(player.rotation.y);
+  let distance = WALK_CAM_DISTANCE;
+  const offsetX = backX * distance + rightX * 0.28;
+  const offsetZ = backZ * distance + rightZ * 0.28;
+  // Pull the camera in before it enters a building/prop collider, instead
+  // of clipping through the wall behind the character.
+  const steps = 24;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = player.position.x + offsetX * t;
+    const z = player.position.z + offsetZ * t;
+    const hit = colliders.some(c =>
+      x > c.minX - 0.18 && x < c.maxX + 0.18 &&
+      z > c.minZ - 0.18 && z < c.maxZ + 0.18);
+    if (hit) {
+      distance = Math.max(WALK_CAM_MIN_DISTANCE, WALK_CAM_DISTANCE * (i - 1) / steps);
+      break;
+    }
+  }
+  const scale = distance / WALK_CAM_DISTANCE;
+  return new THREE.Vector3(
+    player.position.x + offsetX * scale,
+    player.position.y + WALK_CAM_HEIGHT,
+    player.position.z + offsetZ * scale
+  );
+}
+
 function setWalkMode(on) {
   walkMode = on;
   walkModeBtn.classList.toggle('active', walkMode);
   walkModeBtn.textContent = walkMode ? 'Exit Walk Mode (Esc)' : 'Walk Mode (WASD)';
+  camera.fov = walkMode ? WALK_FOV : OVERVIEW_FOV;
+  camera.updateProjectionMatrix();
+  // OrbitControls minDistance was 3.0, which kept pushing the walk camera
+  // away from the character every frame; allow the close follow distance.
+  controls.minDistance = walkMode ? 0.8 : 3.0;
   if (walkMode) {
-    targetCamPos = new THREE.Vector3(player.position.x - 2.7, player.position.y + 1.75, player.position.z + 3.7);
-    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 0.32, 0));
+    targetCamPos = desiredWalkCameraPosition();
+    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 0.38, 0));
   } else {
     targetCamPos = new THREE.Vector3(-54, 47, 66); // back to overview
     targetLookAt = new THREE.Vector3(0, 2, 0);
@@ -1723,18 +1767,6 @@ function animate() {
     player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 27);
     player.position.z = THREE.MathUtils.clamp(player.position.z, -70, 85);
 
-    if (walkMode) {
-      const backX = -Math.sin(player.rotation.y);
-      const backZ = -Math.cos(player.rotation.y);
-      const desiredCam = new THREE.Vector3(
-        player.position.x + backX * 4.4,
-        player.position.y + 1.75,
-        player.position.z + backZ * 4.4
-      );
-      camera.position.lerp(desiredCam, 0.08);
-      controls.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 0.32, player.position.z), 0.15);
-    }
-
     // Face movement direction
     const targetAngle = Math.atan2(moveDir.x, moveDir.z);
     player.rotation.y = targetAngle;
@@ -1759,6 +1791,17 @@ function animate() {
   playerVelY -= 14 * dt;
   player.position.y += playerVelY * dt;
   if (player.position.y < groundY) { player.position.y = groundY; playerVelY = 0; }
+
+  // Continuous close follow in walk mode (also when idle/jumping), smoothly
+  // damped by frame time so it neither lags far behind nor jitters.
+  if (walkMode && !targetCamPos) {
+    const follow = 1 - Math.exp(-9 * dt);
+    camera.position.lerp(desiredWalkCameraPosition(), follow);
+    controls.target.lerp(
+      new THREE.Vector3(player.position.x, player.position.y + 0.38, player.position.z),
+      1 - Math.exp(-14 * dt)
+    );
+  }
 
   // Moving Cars
   cars.forEach((c) => {
