@@ -669,7 +669,9 @@ const colliders = []; // {minX,maxX,minZ,maxZ} solid footprints
 function createBuilding(x, z, w, d, h, colorHex) {
   const idx = buildingIndex++;
   const variant = facadeVariants[idx % facadeVariants.length];
-  h = idx % 17 === 8 ? 4.1 : 1.9 + (idx % 5) * 0.36; // varied 2-3 storeys, rare taller hotel breaks the toy grid
+  // Taller venues: at 1.9-3.34 high (and sunk below road level) a 0.61
+  // character reached 40% of a low venue and exceeded its ground floor.
+  h = idx % 17 === 8 ? 5.2 : 2.7 + (idx % 5) * 0.45; // 2.7-4.5, rare taller hotel
   const group = new THREE.Group();
   const sideMat = sideMats[idx % sideMats.length];
   const roofSideMat = roofMats[idx % roofMats.length];
@@ -723,7 +725,7 @@ function createBuilding(x, z, w, d, h, colorHex) {
   blade.position.set(-w / 2 + 0.10, h * 0.58, d / 2 + 0.10); // attached to facade, never floating
   blade.castShadow = true;
   group.add(blade);
-  group.position.set(x, 1.15, z);
+  group.position.set(x, 1.40, z); // land level; 1.15 buried 0.37 of the facade under the road
   scene.add(group);
   return group;
 }
@@ -790,9 +792,12 @@ for (let lz = 14; lz <= 31; lz += 3.4) {
 const crowdMats = [0x1f2937, 0x111827, 0x7f1d2d, 0xe5e7eb, 0x334155, 0x9d174d].map(col =>
   new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
 const crowdSkin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.7 });
-// Human scale reference: player/NPCs are about 0.54-0.61 units tall while
-// 2-3 storey venues rise about 1.74-3.09 units above the road, so a
-// person is roughly one-third of a low venue and one-fifth of a tall one.
+// Human scale reference (verified ratios): player/NPCs are 0.41-0.45 tall.
+// Venues rise 2.59-4.39 above the road (h 2.7-4.5 at land 1.40, road 1.515),
+// so a person is 1/6 to 1/10 of a venue. The facade ground floor is the
+// bottom 140/512 = 27% of the front, i.e. 0.71-1.19 high, so a person is
+// roughly half the ground-floor/door height. Cars are 0.51 high (person
+// 0.84x car roof), songthaews 0.80 (person 0.54x), scooters 0.55 to mirror.
 const crowdHairMats = [0x1c1917, 0x3b2f2f, 0x6b4f35, 0x111827].map(col =>
   new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 }));
 function createCrowdPerson(i) {
@@ -821,7 +826,7 @@ function createCrowdPerson(i) {
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.054, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
     crowdHairMats[i % crowdHairMats.length]);
   hair.scale.y = 1.05; hair.position.y = 0.543; person.add(hair);
-  person.scale.setScalar(0.90 + (i % 5) * 0.025); // 0.54-0.60 incl. hair, still human scale
+  person.scale.setScalar(0.68 + (i % 5) * 0.02); // 0.41-0.45 incl. hair, same scale as player
   return person;
 }
 for (let i = 0; i < 42; i++) {
@@ -1221,7 +1226,7 @@ for (let i = 0; i < 8; i++) {
   const onBeachRd = i % 2 === 0;
   const x = onBeachRd ? -12 : -3;
   const z = -42 + i * 10;
-  car.scale.setScalar(0.88); car.position.set(x, 1.5, z);
+  car.scale.setScalar(0.62); car.position.set(x, 1.5, z); // roof 0.51 vs person 0.43
   if (!onBeachRd) car.rotation.y = Math.PI;
   scene.add(car);
   cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3), wheels });
@@ -1350,7 +1355,7 @@ scene.add(trunks, crowns);
         helmet.position.set(0, 0.70, -0.30); helmet.castShadow = true; bike.add(helmet);
         vBox(bike, 0.16, 0.035, 0.03, vehicleGlassMat, 0, 0.72, -0.20);
       }
-      bike.scale.setScalar(0.70); bike.position.set(bx + ((bikeI * 13) % 5 - 2) * 0.05, 1.46, z);
+      bike.scale.setScalar(0.48); bike.position.set(bx + ((bikeI * 13) % 5 - 2) * 0.05, 1.46, z); // mirror 0.55, seat 0.33
       bike.rotation.y = ((bikeI * 17) % 10 - 5) * 0.05;
       bike.rotation.z = 0.055; // parked lean on the stand
       scene.add(bike);
@@ -1411,7 +1416,7 @@ scene.add(trunks, crowns);
     for (const sx of [-0.40, 0.40]) vBox(bus, 0.20, 0.24, 0.03, vehicleBlackMat, sx, 0.16, -1.18);
     const wheels = addWheels(bus, 0.42, 0.19, 1.12, -0.98, 0.19, 0.13);
     const onBeach = i % 2 === 0;
-    bus.scale.setScalar(0.90); bus.position.set(onBeach ? -11.6 : -3.4, 1.5, -38 + i * 15);
+    bus.scale.setScalar(0.57); bus.position.set(onBeach ? -11.6 : -3.4, 1.5, -38 + i * 15); // canopy 0.80 vs person 0.43
     if (!onBeach) bus.rotation.y = Math.PI;
     scene.add(bus);
     cars.push({ mesh: bus, dir: onBeach ? 1 : -1, speed: 3.2 + i * 0.4, wheels });
@@ -1606,8 +1611,9 @@ const shirtMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.
 const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
 const capMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
 
-// Direct human-scale proportions (no 0.28 shrink of a blocky giant):
-// total height about 0.61, head diameter 0.104, shoulder width 0.19.
+// Human proportions built 0.61 tall, then scaled 0.70 to 0.43 in the city:
+// about half the ground-floor/door height, 0.84x a car roof, 1/6-1/10 of
+// a venue. At full 0.61 the character looked giant against the buildings.
 const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.094, 0.22, 12), shirtMat);
 torso.scale.z = 0.62;
 torso.position.y = 0.365;
@@ -1654,6 +1660,7 @@ ring.rotation.x = -Math.PI / 2;
 ring.position.y = 0.012;
 
 player.add(torso, head, cap, capBrim, leftLeg, rightLeg, leftArm, rightArm, neck, shorts, ring);
+player.scale.setScalar(0.70); // 0.61 built height -> 0.43 city height
 player.position.set(-12, 1.515, 15);
 scene.add(player);
 
@@ -1664,9 +1671,9 @@ let playerVelY = 0;
 const walkModeBtn = document.getElementById('walk-mode-btn');
 
 // Close third-person walk camera: near the character, not far above/behind.
-const WALK_CAM_DISTANCE = 2.2;
-const WALK_CAM_HEIGHT = 1.1;
-const WALK_CAM_MIN_DISTANCE = 0.65;
+const WALK_CAM_DISTANCE = 1.7; // near the 0.43 character, not giant close-up
+const WALK_CAM_HEIGHT = 0.78;
+const WALK_CAM_MIN_DISTANCE = 0.5;
 
 function desiredWalkCameraPosition() {
   const backX = -Math.sin(player.rotation.y);
@@ -1675,8 +1682,8 @@ function desiredWalkCameraPosition() {
   const rightX = Math.cos(player.rotation.y);
   const rightZ = -Math.sin(player.rotation.y);
   let distance = WALK_CAM_DISTANCE;
-  const offsetX = backX * distance + rightX * 0.28;
-  const offsetZ = backZ * distance + rightZ * 0.28;
+  const offsetX = backX * distance + rightX * 0.20;
+  const offsetZ = backZ * distance + rightZ * 0.20;
   // Pull the camera in before it enters a building/prop collider, instead
   // of clipping through the wall behind the character.
   const steps = 24;
@@ -1711,7 +1718,7 @@ function setWalkMode(on) {
   controls.minDistance = walkMode ? 0.8 : 3.0;
   if (walkMode) {
     targetCamPos = desiredWalkCameraPosition();
-    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 0.38, 0));
+    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 0.26, 0));
   } else {
     targetCamPos = new THREE.Vector3(-54, 47, 66); // back to overview
     targetLookAt = new THREE.Vector3(0, 2, 0);
@@ -1757,9 +1764,9 @@ function animate() {
     moveDir.addScaledVector(camRight, sideInput);
     moveDir.normalize();
 
-    const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 6.0 : 3.2;
+    const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 4.2 : 2.2; // scaled to 0.43 character
     const step = moveDir.clone().multiplyScalar(speed * dt);
-    const PR = 0.22;
+    const PR = 0.15;
     const blocked = (x, z) => colliders.some(c =>
       x > c.minX - PR && x < c.maxX + PR && z > c.minZ - PR && z < c.maxZ + PR);
     if (!blocked(player.position.x + step.x, player.position.z)) player.position.x += step.x;
@@ -1787,7 +1794,7 @@ function animate() {
 
   // Player Jump (Space)
   const groundY = groundHeightAt(player.position.x, player.position.z);
-  if (keys['Space'] && player.position.y <= groundY + 0.02) playerVelY = 4.5;
+  if (keys['Space'] && player.position.y <= groundY + 0.02) playerVelY = 3.2;
   playerVelY -= 14 * dt;
   player.position.y += playerVelY * dt;
   if (player.position.y < groundY) { player.position.y = groundY; playerVelY = 0; }
@@ -1798,7 +1805,7 @@ function animate() {
     const follow = 1 - Math.exp(-9 * dt);
     camera.position.lerp(desiredWalkCameraPosition(), follow);
     controls.target.lerp(
-      new THREE.Vector3(player.position.x, player.position.y + 0.38, player.position.z),
+      new THREE.Vector3(player.position.x, player.position.y + 0.26, player.position.z),
       1 - Math.exp(-14 * dt)
     );
   }
