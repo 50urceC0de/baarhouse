@@ -482,8 +482,16 @@ const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.22), skinMat);
 rightArm.position.set(0.46, 1.15, 0);
 rightArm.castShadow = true;
 
-player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm);
-player.position.set(-11, 1.25, -10);
+const ring = new THREE.Mesh(
+  new THREE.RingGeometry(0.7, 0.95, 24),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+);
+ring.rotation.x = -Math.PI / 2;
+ring.position.y = 0.05;
+
+player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm, ring);
+player.scale.set(1.6, 1.6, 1.6);
+player.position.set(-13, 1.25, 2);
 scene.add(player);
 
 // Keyboard & Walk Mode State
