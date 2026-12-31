@@ -490,8 +490,8 @@ ring.rotation.x = -Math.PI / 2;
 ring.position.y = 0.05;
 
 player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm, ring);
-player.scale.set(1.6, 1.6, 1.6);
-player.position.set(-13, 1.25, 2);
+player.scale.set(1.8, 1.8, 1.8);
+player.position.set(-14, 1.25, 16);
 scene.add(player);
 
 // Keyboard & Walk Mode State
