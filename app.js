@@ -1788,6 +1788,9 @@ function animate() {
 
   updateTimeOfDay(dt);
 
+  const prevX = player.position.x;
+  const prevZ = player.position.z;
+
   // Player Movement (WASD / Arrow Keys)
   const forwardInput = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
   const sideInput = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
@@ -1840,11 +1843,12 @@ function animate() {
   player.position.y += playerVelY * dt;
   if (player.position.y < groundY) { player.position.y = groundY; playerVelY = 0; }
 
-  // Continuous close follow in walk mode (also when idle/jumping), smoothly
-  // damped by frame time so it neither lags far behind nor jitters.
+  // Keep camera following player's movement without rotating in circles
   if (walkMode && !targetCamPos) {
-    const follow = 1 - Math.exp(-9 * dt);
-    camera.position.lerp(desiredWalkCameraPosition(), follow);
+    const dx = player.position.x - prevX;
+    const dz = player.position.z - prevZ;
+    camera.position.x += dx;
+    camera.position.z += dz;
     controls.target.lerp(
       new THREE.Vector3(player.position.x, player.position.y + 0.26, player.position.z),
       1 - Math.exp(-14 * dt)
