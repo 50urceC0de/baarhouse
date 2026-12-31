@@ -679,8 +679,15 @@ function animate() {
     player.position.z = THREE.MathUtils.clamp(player.position.z, -82, 85);
 
     if (walkMode) {
-      camera.position.add(step);
-      controls.target.add(step);
+      const backX = -Math.sin(player.rotation.y);
+      const backZ = -Math.cos(player.rotation.y);
+      const desiredCam = new THREE.Vector3(
+        player.position.x + backX * 4.2,
+        player.position.y + 2.4,
+        player.position.z + backZ * 4.2
+      );
+      camera.position.lerp(desiredCam, 0.08);
+      controls.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 1.0, player.position.z), 0.15);
     }
 
     // Face movement direction
