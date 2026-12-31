@@ -82,12 +82,12 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.88;
 container.appendChild(renderer.domElement);
 
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
+scene.environmentIntensity = 0.22;
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -168,10 +168,10 @@ function createFacadeVariant(seed, base, trim, glassTone){
   for(let i=0;i<40;i++){const x=rng()*512,y=rng()*512,r=40+rng()*130;
     const g=ctx.createRadialGradient(x,y,0,x,y,r);
     const dark=rng()>0.5;
-    g.addColorStop(0,dark?'rgba(70,65,55,0.10)':'rgba(255,255,250,0.10)');
+    g.addColorStop(0,dark?'rgba(45,32,24,0.20)':'rgba(255,214,170,0.06)');
     g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;
     ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
-  noiseOver(ctx,512,512,rng,9000,0.14);noiseOver(ctx,512,512,rng,5000,0.10,false);
+  noiseOver(ctx,512,512,rng,9000,0.18);noiseOver(ctx,512,512,rng,1400,0.04,false);
   stain(ctx,512,512,rng);
   // floor slab lines + vertical panel joints
   ctx.strokeStyle='rgba(40,38,32,0.28)';ctx.lineWidth=2;
@@ -194,15 +194,15 @@ function createFacadeVariant(seed, base, trim, glassTone){
     else{g.addColorStop(0,glassTone);g.addColorStop(0.55,'#7fa3b8');g.addColorStop(1,'#33475a');}
     ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
     // diagonal reflection streak
-    ctx.fillStyle='rgba(255,255,255,0.20)';
+    ctx.fillStyle='rgba(210,235,255,0.12)';
     ctx.beginPath();ctx.moveTo(x+w*0.15,y+h);ctx.lineTo(x+w*0.55,y);ctx.lineTo(x+w*0.75,y);ctx.lineTo(x+w*0.35,y+h);ctx.fill();
     // mullions
-    ctx.strokeStyle='rgba(235,238,240,0.85)';ctx.lineWidth=3;
+    ctx.strokeStyle='rgba(43,36,32,0.92)';ctx.lineWidth=3;
     ctx.strokeRect(x,y,w,h);
     ctx.beginPath();ctx.moveTo(x+w/2,y);ctx.lineTo(x+w/2,y+h);ctx.stroke();
     ctx.beginPath();ctx.moveTo(x,y+h*0.42);ctx.lineTo(x+w,y+h*0.42);ctx.stroke();
     // sill + grime under window
-    ctx.fillStyle='rgba(245,243,238,0.9)';ctx.fillRect(x-5,y+h+3,w+10,5);
+    ctx.fillStyle=trim;ctx.fillRect(x-5,y+h+3,w+10,5);
     const sg=ctx.createLinearGradient(0,y+h+8,0,y+h+30);
     sg.addColorStop(0,'rgba(60,55,45,0.25)');sg.addColorStop(1,'rgba(60,55,45,0)');
     ctx.fillStyle=sg;ctx.fillRect(x,y+h+8,w,22);
@@ -213,14 +213,14 @@ function createFacadeVariant(seed, base, trim, glassTone){
       for(let bx=x-8;bx<x+w+8;bx+=7){ctx.beginPath();ctx.moveTo(bx,y+h-16);ctx.lineTo(bx,y+h+10);ctx.stroke();}
       ctx.beginPath();ctx.moveTo(x-10,y+h-16);ctx.lineTo(x+w+10,y+h-16);ctx.stroke();
       if(rng()>0.55){ // laundry / towels on the balcony rail, very Pattaya
-        const cloth=['#e4572e','#2e86ab','#f2c14e','#e8e8e8','#7fb069'];
+        const cloth=['#e4572e','#2e86ab','#f2c14e','#d94f70','#3f9e4d'];
         for(let ci=0;ci<3;ci++){ctx.fillStyle=cloth[Math.floor(rng()*cloth.length)];
           ctx.fillRect(x+4+ci*(w/3),y+h-15,w/4,13+rng()*8);}
       }
     }
     if(rng()>0.38){ // outdoor AC unit beside window (dense on Pattaya facades)
       const ax=x+w-16,ay=y+h-2;
-      ctx.fillStyle='#cfd4d6';ctx.fillRect(ax,ay,26,18);
+      ctx.fillStyle='#8d9291';ctx.fillRect(ax,ay,26,18);
       ctx.strokeStyle='rgba(90,95,100,0.8)';ctx.lineWidth=1;ctx.strokeRect(ax,ay,26,18);
       ctx.beginPath();ctx.arc(ax+13,ay+9,6,0,7);ctx.stroke();
     }
@@ -244,20 +244,22 @@ function createFacadeVariant(seed, base, trim, glassTone){
 }
 
 // Pattaya road palette (Soi Buakhao / Second Road / Beach Road reference):
-// sun-faded cream, mint, peach, pale yellow and washed blue/pink shophouses,
-// never clean white towers.
+// strongly saturated, weathered shophouse colours — peach, mint, pink,
+// mustard yellow, blue and terracotta. Deliberately NO white, cream or
+// light-grey bases/trims: pastel facades washed out to white buildings
+// under ACES tone mapping + daylight, which is the bug this fixes.
 const FACADE_STYLES=[
-  ['#e6d7b8','#f7ecd2','#8fb4c4'],['#cfe0d2','#eef4e8','#7fa8b8'],
-  ['#ecc9a8','#f9e8d2','#93b4c2'],['#d8e2e4','#f2f4ee','#7ea6bc'],
-  ['#e8d9a0','#f8efc8','#8fb0be'],['#e4c4bc','#f6e4dc','#86aabe'],
-  ['#c9d8e8','#eef2f6','#7ea8c4'],['#ddd2ba','#f4ecd8','#92b2c0']
+  ['#d97e4a','#8a3b24','#3d6e8c'],['#4fae8a','#1f5c46','#2c5a72'],
+  ['#c94f73','#8c2f4d','#33566e'],['#d9a441','#8a5a17','#3a627a'],
+  ['#4a7fb5','#274b73','#274b63'],['#b85c38','#6e2f1c','#31586b'],
+  ['#3f9e94','#1c5a54','#2a5266'],['#b85a88','#7c3560','#334f6e']
 ];
 const facadeVariants=FACADE_STYLES.map((st,i)=>createFacadeVariant(1000+i*7919,st[0],st[1],st[2]));
 
 function createRoofTexture(){
   const rng=mulberry(777);const c=document.createElement('canvas');c.width=c.height=256;
-  const ctx=c.getContext('2d');ctx.fillStyle='#8d8a84';ctx.fillRect(0,0,256,256);
-  noiseOver(ctx,256,256,rng,7000,0.22);noiseOver(ctx,256,256,rng,3000,0.14,false);
+  const ctx=c.getContext('2d');ctx.fillStyle='#5d4a3e';ctx.fillRect(0,0,256,256);
+  noiseOver(ctx,256,256,rng,7000,0.26);noiseOver(ctx,256,256,rng,1200,0.06,false);
   for(let i=0;i<18;i++){ctx.fillStyle='rgba(60,58,52,0.16)';
     ctx.beginPath();ctx.arc(rng()*256,rng()*256,10+rng()*38,0,7);ctx.fill();}
   ctx.strokeStyle='rgba(45,43,40,0.35)';ctx.lineWidth=2;
@@ -537,7 +539,11 @@ addRoad(6, -34, 38, 1.4, 0);
 addRoad(5, 14, 38, 1.4, 0);
 
 // --- City Buildings (Textured with Day/Night Windows) ---
-const buildingColors = [0xe2e8f0, 0xcbd5e1, 0x94a3b8, 0xfef3c7, 0xe0f2fe, 0xf1f5f9];
+// Material tints multiply the facade texture. These are saturated Pattaya
+// hues aligned with FACADE_STYLES — never white/light-grey, or the texture
+// renders as the washed-out white buildings seen in the screenshot.
+const buildingColors = [0xf0a868, 0x7fd0aa, 0xe56a92, 0xf2c14e,
+                        0x7fb2e0, 0xe08a5f, 0x6fd3c2, 0xd977ab];
 const buildingMats = [];
 
 // --- Pattaya shop signboards ---
@@ -545,11 +551,11 @@ const buildingMats = [];
 // Buakhao / Second Road: massage, pharmacy, hotel, bar, cafe, tattoo,
 // currency exchange. Procedural canvas signs, emissive at night.
 const SIGN_DEFS=[
-  ['MASSAGE','นวด','#c1272d','#ffffff'],['PHARMACY','ยา','#ffffff','#c1272d'],
+  ['MASSAGE','นวด','#c1272d','#ffffff'],['PHARMACY','ยา','#c1272d','#ffe9a8'],
   ['HOTEL','โรงแรม','#14477d','#ffd23f'],['BAR','บาร์','#14141c','#ff4d6d'],
   ['CAFE','กาแฟ','#0f6b4f','#ffffff'],['TATTOO','สัก','#f2c14e','#14141c'],
   ['EXCHANGE','แลกเงิน','#0b5fa5','#ffffff'],['RESTAURANT','อาหาร','#e4572e','#ffffff'],
-  ['MART','ร้านค้า','#ffffff','#0f8a4d'],['ROOMS','ห้องพัก','#5b2a86','#ffffff']
+  ['MART','ร้านค้า','#0f8a4d','#ffffff'],['ROOMS','ห้องพัก','#5b2a86','#ffffff']
 ];
 function createSignTexture(def,vertical=false){
   const c=document.createElement('canvas');
@@ -581,9 +587,9 @@ const awningMats=[0x0f8a6d,0xc1272d,0xe4572e,0x14477d,0xf2c14e,0x7a4fa3].map(col
   new THREE.MeshStandardMaterial({color:col,roughness:0.85,side:THREE.DoubleSide}));
 const shopGlassMat=new THREE.MeshStandardMaterial({color:0x22333d,roughness:0.22,metalness:0.35});
 
-const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture, roughness: 0.96 });
-const parapetMat = new THREE.MeshStandardMaterial({ color: 0xcfc9bc, roughness: 0.9 });
-const roofUnitMat = new THREE.MeshStandardMaterial({ color: 0xb9bcba, roughness: 0.7, metalness: 0.25 });
+const roofMat = new THREE.MeshStandardMaterial({ color: 0x9a6a52, map: roofTexture, roughness: 0.96 });
+const parapetMat = new THREE.MeshStandardMaterial({ color: 0x8a4a32, roughness: 0.9 });
+const roofUnitMat = new THREE.MeshStandardMaterial({ color: 0x6f7a7c, roughness: 0.7, metalness: 0.25 });
 let buildingIndex = 0;
 
 function createBuilding(x, z, w, d, h, colorHex) {
@@ -605,7 +611,7 @@ function createBuilding(x, z, w, d, h, colorHex) {
     }
   }
   const sideMat = new THREE.MeshStandardMaterial({
-    color: colorHex || 0xffffff,
+    color: colorHex || buildingColors[idx % buildingColors.length],
     map: variant.map,
     bumpMap: variant.bumpMap,
     bumpScale: 0.6,
@@ -1193,11 +1199,11 @@ function applyTimeOfDay(hour) {
   moonLight.intensity = 0.55 * darkness * smooth01(0.0, 0.3, _moonDir.y);
   moonLight.castShadow = sunY <= -0.03 && _moonDir.y > 0.05;
   ambientLight.color.copy(skyPalette.ambNight).lerp(skyPalette.ambDay, daylight);
-  ambientLight.intensity = 0.16 + daylight * 0.24 + dusk * 0.05;
+  ambientLight.intensity = 0.12 + daylight * 0.16 + dusk * 0.04;
   hemiLight.color.copy(skyPalette.hemiNight).lerp(skyPalette.hemiDay, daylight);
-  hemiLight.intensity = 0.18 + daylight * 0.42;
-  renderer.toneMappingExposure = 0.92 + daylight * 0.14 + dusk * 0.03;
-  scene.environmentIntensity = 0.12 + daylight * 0.35;
+  hemiLight.intensity = 0.14 + daylight * 0.28;
+  renderer.toneMappingExposure = 0.80 + daylight * 0.10 + dusk * 0.02;
+  scene.environmentIntensity = 0.06 + daylight * 0.18;
 
   // Windows light up as daylight fades.
   const windowGlow = (1 - daylight) * 0.85;
