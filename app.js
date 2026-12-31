@@ -201,7 +201,7 @@ roadTexture.anisotropy = maxAniso;
 groundTexture.anisotropy = maxAniso;
 
 // --- Ocean (Pattaya Bay) ---
-const oceanGeo = new THREE.PlaneGeometry(320, 320, 48, 48);
+const oceanGeo = new THREE.PlaneGeometry(1200, 1200, 64, 64);
 oceanGeo.rotateX(-Math.PI / 2);
 const oceanMat = new THREE.MeshStandardMaterial({
   color: 0x0891b2,
@@ -271,10 +271,30 @@ landGroup.add(beachMesh);
 
 // Pratumnak Hill (Green elevated hill)
 const hillGeo = new THREE.ConeGeometry(14, 7.5, 16);
+function createFoliageTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#14532d';
+  ctx.fillRect(0, 0, 256, 256);
+  const greens = ['#166534', '#15803d', '#16a34a', '#0f3d21'];
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = greens[i % greens.length];
+    ctx.beginPath();
+    ctx.arc(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 4);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
 const hillMat = new THREE.MeshStandardMaterial({
-  color: 0x15803d,
-  roughness: 0.9,
-  flatShading: true
+  map: createFoliageTexture(),
+  roughness: 0.92
 });
 const hill = new THREE.Mesh(hillGeo, hillMat);
 hill.position.set(-14, 4.2, 42);
@@ -501,26 +521,26 @@ plazaMesh.rotation.x = -Math.PI / 2;
 plazaMesh.position.set(-16.5, 1.43, 29);
 scene.add(plazaMesh);
 
-// "PATTAYA city" Sign on Pratumnak Hill
+// "PATTAYA CITY" Sign on Pratumnak Hill
 const signCanvas = document.createElement('canvas');
 signCanvas.width = 512;
 signCanvas.height = 128;
 const sctx = signCanvas.getContext('2d');
-sctx.fillStyle = 'rgba(0,0,0,0)';
-sctx.clearRect(0, 0, 512, 128);
-sctx.font = 'bold 68px sans-serif';
+sctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+sctx.fillRect(0, 16, 512, 96);
+sctx.font = 'bold 60px sans-serif';
 sctx.textAlign = 'center';
 sctx.textBaseline = 'middle';
-sctx.fillStyle = '#f8fafc';
+sctx.fillStyle = '#ffffff';
 sctx.shadowColor = '#f43f5e';
-sctx.shadowBlur = 14;
-sctx.fillText('PATTAYA city', 256, 64);
+sctx.shadowBlur = 12;
+sctx.fillText('PATTAYA CITY', 256, 66);
 const signTex = new THREE.CanvasTexture(signCanvas);
 const signMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(11, 2.8),
+  new THREE.PlaneGeometry(10, 2.5),
   new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide })
 );
-signMesh.position.set(-15, 7.6, 33);
+signMesh.position.set(-16.5, 6.2, 34);
 signMesh.rotation.y = -0.35;
 scene.add(signMesh);
 
