@@ -50,14 +50,97 @@ scene.add(sunLight);
 const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x334155, 0.45);
 scene.add(hemiLight);
 
+// --- Procedural Canvas Textures ---
+function createBuildingTextures() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(0, 0, 128, 256);
+
+  const ec = document.createElement('canvas');
+  ec.width = 128;
+  ec.height = 256;
+  const ectx = ec.getContext('2d');
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, 128, 256);
+
+  for (let y = 10; y < 246; y += 18) {
+    for (let x = 10; x < 118; x += 20) {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(x, y, 12, 11);
+      if (Math.random() > 0.35) {
+        ectx.fillStyle = Math.random() > 0.2 ? '#fde047' : '#38bdf8';
+        ectx.fillRect(x, y, 12, 11);
+      }
+    }
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
+  return { map, emissiveMap };
+}
+
+function createRoadTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(0, 0, 6, 256);
+  ctx.fillRect(122, 0, 6, 256);
+  ctx.fillStyle = '#f8fafc';
+  for (let y = 16; y < 256; y += 48) {
+    ctx.fillRect(61, y, 6, 24);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 14);
+  return tex;
+}
+
+function createWaterNormalTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgb(128, 128, 255)';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 180; i++) {
+    const x = Math.random() * 128;
+    const y = Math.random() * 128;
+    const r = 4 + Math.random() * 10;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, 'rgba(160, 160, 255, 0.45)');
+    grad.addColorStop(1, 'rgba(128, 128, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  return tex;
+}
+
+const buildingTextures = createBuildingTextures();
+const roadTexture = createRoadTexture();
+const waterNormalTex = createWaterNormalTexture();
+
 // --- Ocean (Pattaya Bay) ---
 const oceanGeo = new THREE.PlaneGeometry(320, 320, 48, 48);
 oceanGeo.rotateX(-Math.PI / 2);
 const oceanMat = new THREE.MeshStandardMaterial({
-  color: 0x0ea5e9,
-  roughness: 0.22,
-  metalness: 0.12,
-  flatShading: true
+  color: 0x0284c7,
+  roughness: 0.14,
+  metalness: 0.35,
+  normalMap: waterNormalTex,
+  normalScale: new THREE.Vector2(0.45, 0.45)
 });
 const ocean = new THREE.Mesh(oceanGeo, oceanMat);
 ocean.position.y = -0.35;
@@ -133,7 +216,7 @@ hill.receiveShadow = true;
 scene.add(hill);
 
 // --- Roads ---
-const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+const roadMat = new THREE.MeshStandardMaterial({ map: roadTexture, roughness: 0.85 });
 function addRoad(x, z, w, l, rotY = 0) {
   const geo = new THREE.BoxGeometry(w, 0.16, l);
   const mesh = new THREE.Mesh(geo, roadMat);
@@ -156,17 +239,22 @@ addRoad(6, -34, 38, 1.4, 0);
 // Pattaya Tai (South Pattaya Rd)
 addRoad(5, 14, 38, 1.4, 0);
 
-// --- City Buildings (Stylized Low-Poly) ---
+// --- City Buildings (Textured with Day/Night Windows) ---
 const buildingColors = [0xe2e8f0, 0xcbd5e1, 0x94a3b8, 0xfef3c7, 0xe0f2fe, 0xf1f5f9];
-const nightWindows = [];
+const buildingMats = [];
 
 function createBuilding(x, z, w, d, h, colorHex) {
   const geo = new THREE.BoxGeometry(w, h, d);
   const mat = new THREE.MeshStandardMaterial({
     color: colorHex || buildingColors[Math.floor(Math.random() * buildingColors.length)],
-    roughness: 0.6,
-    metalness: 0.1
+    map: buildingTextures.map,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: buildingTextures.emissiveMap,
+    emissiveIntensity: 0,
+    roughness: 0.55,
+    metalness: 0.15
   });
+  buildingMats.push(mat);
   const b = new THREE.Mesh(geo, mat);
   b.position.set(x, 1.15 + h / 2, z);
   b.castShadow = true;
@@ -320,6 +408,51 @@ createBuilding(-9, -10, 5.5, 7.5, 6.2, 0x38bdf8);
 // 4. Terminal 21 block
 createBuilding(-6, -34, 5.0, 5.5, 5.5, 0xc084fc);
 
+// 5. Walking Street Neon Arch
+const archGroup = new THREE.Group();
+const archMat = new THREE.MeshStandardMaterial({
+  color: 0xf43f5e,
+  emissive: 0xf43f5e,
+  emissiveIntensity: 0.9
+});
+const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.6, 0.4), archMat);
+leftPillar.position.set(-1.8, 1.8, 0);
+const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.6, 0.4), archMat);
+rightPillar.position.set(1.8, 1.8, 0);
+const topBar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.7, 0.5), archMat);
+topBar.position.set(0, 3.5, 0);
+archGroup.add(leftPillar, rightPillar, topBar);
+archGroup.position.set(-12, 1.15, 19);
+scene.add(archGroup);
+
+// 6. Palm Trees along Beach Road & Jomtien (InstancedMesh)
+const palmPositions = [];
+for (let z = -48; z <= 20; z += 6) {
+  palmPositions.push([-14.2, 1.15, z]);
+}
+for (let z = 54; z <= 84; z += 6) {
+  palmPositions.push([-15.5, 1.15, z]);
+}
+const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 2.4, 6);
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
+const crownGeo = new THREE.ConeGeometry(1.1, 1.0, 6);
+const crownMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8, flatShading: true });
+
+const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palmPositions.length);
+const crowns = new THREE.InstancedMesh(crownGeo, crownMat, palmPositions.length);
+const dummy = new THREE.Object3D();
+palmPositions.forEach((p, i) => {
+  dummy.position.set(p[0], p[1] + 1.2, p[2]);
+  dummy.updateMatrix();
+  trunks.setMatrixAt(i, dummy.matrix);
+  dummy.position.set(p[0], p[1] + 2.6, p[2]);
+  dummy.updateMatrix();
+  crowns.setMatrixAt(i, dummy.matrix);
+});
+trunks.castShadow = true;
+crowns.castShadow = true;
+scene.add(trunks, crowns);
+
 // Interactive Pins
 const pinMeshes = [];
 const landmarkListEl = document.getElementById('landmark-list');
@@ -420,6 +553,10 @@ document.querySelectorAll('#time-buttons .pill-btn').forEach((btn) => {
       sunLight.intensity = t.sunInt;
       ambientLight.intensity = t.ambInt;
       sunLight.position.set(...t.sunPos);
+      const isNight = btn.dataset.time === 'night';
+      buildingMats.forEach((m) => {
+        m.emissiveIntensity = isNight ? 0.85 : 0;
+      });
     }
   });
 });
@@ -567,7 +704,9 @@ function animate() {
     rightArm.rotation.x *= 0.85;
   }
 
-  // Gentle ocean waves
+  // Gentle ocean waves & water normal scroll
+  waterNormalTex.offset.x = t * 0.03;
+  waterNormalTex.offset.y = t * 0.02;
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
     const z = posAttr.getZ(i);
