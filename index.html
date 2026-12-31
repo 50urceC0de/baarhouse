@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pattaya City — 3D Interactive Map</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top-left Header -->
+  <header class="hud-card header-card">
+    <div class="badge">THAILAND • CHONBURI</div>
+    <h1>Pattaya City 3D</h1>
+    <p class="subtitle">Interactive stylized 3D map of Pattaya Bay &amp; landmarks</p>
+  </header>
+
+  <!-- Top-right Controls -->
+  <div class="hud-card controls-card">
+    <div class="control-group">
+      <span class="label">Time of Day</span>
+      <div class="btn-row" id="time-buttons">
+        <button class="pill-btn active" data-time="day">Day</button>
+        <button class="pill-btn" data-time="sunset">Sunset</button>
+        <button class="pill-btn" data-time="night">Night</button>
+      </div>
+    </div>
+    <div class="control-group">
+      <span class="label">Camera Views</span>
+      <div class="btn-row" id="view-buttons">
+        <button class="pill-btn active" data-view="overview">Overview</button>
+        <button class="pill-btn" data-view="beach">Beach Rd</button>
+        <button class="pill-btn" data-view="hill">Pratumnak</button>
+        <button class="pill-btn" data-view="walking">Walking St</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom-left Landmark List -->
+  <aside class="hud-card landmarks-card">
+    <div class="label">Landmarks (Click to Focus)</div>
+    <ul id="landmark-list"></ul>
+  </aside>
+
+  <!-- Bottom-right Info Panel -->
+  <section class="hud-card info-card hidden" id="info-card">
+    <button class="close-btn" id="close-info" aria-label="Close">&times;</button>
+    <div class="info-category" id="info-category">Landmark</div>
+    <h2 id="info-title">Pattaya City</h2>
+    <p id="info-desc">Select any landmark on the 3D map or from the list to inspect it.</p>
+    <div class="info-meta" id="info-meta"></div>
+  </section>
+
+  <!-- Bottom-center Hint -->
+  <div class="hint-bar">
+    Drag to orbit • Scroll to zoom • Right-drag to pan • Click a landmark pin
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

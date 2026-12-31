@@ -1,0 +1,492 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// --- Scene, Camera, Renderer ---
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.FogExp2(0x87ceeb, 0.0042);
+
+const camera = new THREE.PerspectiveCamera(
+  48,
+  window.innerWidth / window.innerHeight,
+  0.5,
+  600
+);
+camera.position.set(-48, 42, 58);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI / 2.15;
+controls.minDistance = 14;
+controls.maxDistance = 160;
+controls.target.set(0, 2, 0);
+
+// --- Lighting ---
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.5);
+sunLight.position.set(45, 65, 35);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 180;
+const d = 75;
+sunLight.shadow.camera.left = -d;
+sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d;
+sunLight.shadow.camera.bottom = -d;
+scene.add(sunLight);
+
+const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x334155, 0.45);
+scene.add(hemiLight);
+
+// --- Ocean (Pattaya Bay) ---
+const oceanGeo = new THREE.PlaneGeometry(320, 320, 48, 48);
+oceanGeo.rotateX(-Math.PI / 2);
+const oceanMat = new THREE.MeshStandardMaterial({
+  color: 0x0ea5e9,
+  roughness: 0.22,
+  metalness: 0.12,
+  flatShading: true
+});
+const ocean = new THREE.Mesh(oceanGeo, oceanMat);
+ocean.position.y = -0.35;
+ocean.receiveShadow = true;
+scene.add(ocean);
+
+const oceanBaseY = [];
+const posAttr = oceanGeo.attributes.position;
+for (let i = 0; i < posAttr.count; i++) {
+  oceanBaseY.push(posAttr.getY(i));
+}
+
+// --- Landmass & Coastline ---
+// East side is land, West side (-X) is Pattaya Bay
+const landGroup = new THREE.Group();
+scene.add(landGroup);
+
+const landShape = new THREE.Shape();
+landShape.moveTo(-12, -90);
+landShape.bezierCurveTo(-18, -50, -22, -10, -14, 25); // Pattaya Bay curve
+landShape.bezierCurveTo(-10, 42, -26, 52, -24, 68);  // Pratumnak headland
+landShape.lineTo(-14, 95);                           // Jomtien coast
+landShape.lineTo(95, 95);
+landShape.lineTo(95, -90);
+landShape.closePath();
+
+const landGeo = new THREE.ExtrudeGeometry(landShape, {
+  depth: 1.4,
+  bevelEnabled: true,
+  bevelThickness: 0.3,
+  bevelSize: 0.4,
+  bevelSegments: 2
+});
+landGeo.rotateX(Math.PI / 2);
+const landMat = new THREE.MeshStandardMaterial({
+  color: 0xd9f99d,
+  roughness: 0.85,
+  flatShading: true
+});
+const landMesh = new THREE.Mesh(landGeo, landMat);
+landMesh.position.y = 1.1;
+landMesh.receiveShadow = true;
+landGroup.add(landMesh);
+
+// Sandy Beach Strip along the bay
+const beachShape = new THREE.Shape();
+beachShape.moveTo(-13.5, -88);
+beachShape.bezierCurveTo(-19.5, -50, -23.5, -10, -15.5, 25);
+beachShape.lineTo(-12.5, 25);
+beachShape.bezierCurveTo(-20.5, -10, -16.5, -50, -10.5, -88);
+beachShape.closePath();
+
+const beachGeo = new THREE.ExtrudeGeometry(beachShape, { depth: 0.5, bevelEnabled: false });
+beachGeo.rotateX(Math.PI / 2);
+const beachMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.9 });
+const beachMesh = new THREE.Mesh(beachGeo, beachMat);
+beachMesh.position.y = 1.15;
+beachMesh.receiveShadow = true;
+landGroup.add(beachMesh);
+
+// Pratumnak Hill (Green elevated hill)
+const hillGeo = new THREE.ConeGeometry(14, 7.5, 16);
+const hillMat = new THREE.MeshStandardMaterial({
+  color: 0x4ade80,
+  roughness: 0.85,
+  flatShading: true
+});
+const hill = new THREE.Mesh(hillGeo, hillMat);
+hill.position.set(-14, 4.2, 42);
+hill.scale.set(1.1, 1, 1.4);
+hill.castShadow = true;
+hill.receiveShadow = true;
+scene.add(hill);
+
+// --- Roads ---
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+function addRoad(x, z, w, l, rotY = 0) {
+  const geo = new THREE.BoxGeometry(w, 0.16, l);
+  const mesh = new THREE.Mesh(geo, roadMat);
+  mesh.position.set(x, 1.18, z);
+  mesh.rotation.y = rotY;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+
+// Beach Road (North-South)
+addRoad(-12, -12, 1.4, 72, 0.04);
+// Second Road
+addRoad(-3, -10, 1.4, 74, 0.02);
+// Sukhumvit Road (East highway)
+addRoad(24, 0, 2.2, 140, 0);
+// Pattaya Klang (Central Pattaya Rd)
+addRoad(6, -12, 38, 1.5, 0);
+// Pattaya Nuea (North Pattaya Rd)
+addRoad(6, -34, 38, 1.4, 0);
+// Pattaya Tai (South Pattaya Rd)
+addRoad(5, 14, 38, 1.4, 0);
+
+// --- City Buildings (Stylized Low-Poly) ---
+const buildingColors = [0xe2e8f0, 0xcbd5e1, 0x94a3b8, 0xfef3c7, 0xe0f2fe, 0xf1f5f9];
+const nightWindows = [];
+
+function createBuilding(x, z, w, d, h, colorHex) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex || buildingColors[Math.floor(Math.random() * buildingColors.length)],
+    roughness: 0.6,
+    metalness: 0.1
+  });
+  const b = new THREE.Mesh(geo, mat);
+  b.position.set(x, 1.15 + h / 2, z);
+  b.castShadow = true;
+  b.receiveShadow = true;
+  scene.add(b);
+  return b;
+}
+
+// Deterministic pseudo-random for clean city layout
+let seed = 42;
+function rand() {
+  seed = (seed * 16807) % 2147483647;
+  return (seed - 1) / 2147483646;
+}
+
+for (let gx = -8; gx <= 18; gx += 4.2) {
+  for (let gz = -46; gz <= 20; gz += 4.5) {
+    if (rand() < 0.22) continue;
+    // Skip road corridors
+    if (Math.abs(gz + 12) < 2.2 || Math.abs(gz + 34) < 2.2 || Math.abs(gz - 14) < 2.2) continue;
+    if (Math.abs(gx + 3) < 2.0) continue;
+
+    const w = 1.6 + rand() * 1.8;
+    const d = 1.6 + rand() * 1.8;
+    const nearBeach = gx < -2;
+    const h = nearBeach ? 3 + rand() * 10 : 1.8 + rand() * 5.5;
+    createBuilding(gx + (rand() - 0.5) * 1.2, gz + (rand() - 0.5) * 1.2, w, d, h);
+  }
+}
+
+// --- Boats in Pattaya Bay ---
+const boats = [];
+function createBoat(x, z) {
+  const group = new THREE.Group();
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 0.45, 2.6),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+  );
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.4, 1.0),
+    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 })
+  );
+  cabin.position.y = 0.4;
+  group.add(hull, cabin);
+  group.position.set(x, -0.05, z);
+  group.rotation.y = rand() * Math.PI;
+  scene.add(group);
+  boats.push({ mesh: group, baseZ: z, offset: rand() * Math.PI * 2 });
+}
+
+createBoat(-26, -18);
+createBoat(-30, 5);
+createBoat(-24, 24);
+createBoat(-34, -35);
+
+// --- Landmarks ---
+const landmarksData = [
+  {
+    id: 'walking-street',
+    name: 'Walking Street',
+    category: 'Nightlife & Entertainment',
+    color: 0xf43f5e,
+    pos: [-12, 2.5, 22],
+    viewPos: [-28, 16, 32],
+    desc: 'Pattaya’s world-famous pedestrian nightlife street, stretching from South Pattaya to Bali Hai Pier with neon lights and live music.',
+    meta: 'South Pattaya • Pedestrian Zone after 7 PM'
+  },
+  {
+    id: 'central-pattaya',
+    name: 'Central Pattaya',
+    category: 'Shopping & Dining',
+    color: 0x38bdf8,
+    pos: [-9, 6.5, -10],
+    viewPos: [-28, 22, -4],
+    desc: 'Iconic beachfront shopping mall between Beach Road and Second Road, featuring ocean-view dining and entertainment.',
+    meta: 'Beach Road • Central Pattaya'
+  },
+  {
+    id: 'pattaya-sign',
+    name: 'Pattaya City Sign',
+    category: 'Viewpoint & Landmark',
+    color: 0xfbbf24,
+    pos: [-14, 8.8, 39],
+    viewPos: [-32, 20, 52],
+    desc: 'The famous Hollywood-style "PATTAYA CITY" sign perched on Pratumnak Hill, offering panoramic views of Pattaya Bay.',
+    meta: 'Pratumnak Hill • Best at Sunset'
+  },
+  {
+    id: 'bali-hai',
+    name: 'Bali Hai Pier',
+    category: 'Marina & Ferries',
+    color: 0x2dd4bf,
+    pos: [-18, 2.2, 29],
+    viewPos: [-34, 15, 38],
+    desc: 'Main departure point for ferries and speedboats to Koh Larn (Coral Island) and Pattaya Bay yacht cruises.',
+    meta: 'South Pattaya • Gateway to Koh Larn'
+  },
+  {
+    id: 'terminal-21',
+    name: 'Terminal 21 Pattaya',
+    category: 'Shopping & Landmark',
+    color: 0xa855f7,
+    pos: [-6, 6.0, -34],
+    viewPos: [-26, 22, -26],
+    desc: 'Airport-themed shopping mall in North Pattaya, famous for its outdoor full-scale airplane display and Eiffel Tower.',
+    meta: 'North Pattaya • Dolphin Roundabout'
+  },
+  {
+    id: 'sanctuary-truth',
+    name: 'Sanctuary of Truth',
+    category: 'Cultural Heritage',
+    color: 0xf97316,
+    pos: [-15, 7.5, -62],
+    viewPos: [-36, 22, -54],
+    desc: 'Awe-inspiring 105-meter-tall all-wood temple and museum on the Rachvate Cape, showcasing traditional Thai craftsmanship.',
+    meta: 'Naklua • North Pattaya'
+  },
+  {
+    id: 'jomtien-beach',
+    name: 'Jomtien Beach',
+    category: 'Beach & Resort',
+    color: 0x22c55e,
+    pos: [-16, 2.5, 68],
+    viewPos: [-38, 20, 74],
+    desc: 'A relaxed, 6-kilometer-long sandy coastline south of Pratumnak Hill, popular for water sports and beachfront cafes.',
+    meta: 'South of Pratumnak • 6 km Coastline'
+  }
+];
+
+// Special 3D models for key landmarks
+// 1. Bali Hai Pier Jetty
+const pier = new THREE.Mesh(
+  new THREE.BoxGeometry(10, 0.4, 2.2),
+  new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 })
+);
+pier.position.set(-20, 0.6, 29);
+scene.add(pier);
+
+// 2. Sanctuary of Truth stylized spire
+const templeBase = new THREE.Mesh(
+  new THREE.ConeGeometry(3.2, 7.5, 4),
+  new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.8, flatShading: true })
+);
+templeBase.position.set(-15, 4.8, -62);
+templeBase.castShadow = true;
+scene.add(templeBase);
+
+// 3. Central Pattaya Mall block
+createBuilding(-9, -10, 5.5, 7.5, 6.2, 0x38bdf8);
+
+// 4. Terminal 21 block
+createBuilding(-6, -34, 5.0, 5.5, 5.5, 0xc084fc);
+
+// Interactive Pins
+const pinMeshes = [];
+const landmarkListEl = document.getElementById('landmark-list');
+
+landmarksData.forEach((lm) => {
+  // 3D Pin
+  const pinGroup = new THREE.Group();
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.95, 16, 16),
+    new THREE.MeshStandardMaterial({
+      color: lm.color,
+      emissive: lm.color,
+      emissiveIntensity: 0.35,
+      roughness: 0.3
+    })
+  );
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.12, 2.4, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffffff })
+  );
+  stem.position.y = -1.2;
+  pinGroup.add(sphere, stem);
+  pinGroup.position.set(lm.pos[0], lm.pos[1] + 2.4, lm.pos[2]);
+  pinGroup.userData = { landmark: lm, baseY: lm.pos[1] + 2.4 };
+  scene.add(pinGroup);
+  pinMeshes.push(sphere);
+
+  // Sidebar list item
+  const li = document.createElement('li');
+  li.className = 'landmark-item';
+  li.innerHTML = `<span class="landmark-dot" style="background:#${lm.color.toString(16).padStart(6, '0')}"></span><span>${lm.name}</span>`;
+  li.addEventListener('click', () => focusLandmark(lm));
+  landmarkListEl.appendChild(li);
+});
+
+// --- UI & Camera Focus ---
+const infoCard = document.getElementById('info-card');
+const infoCategory = document.getElementById('info-category');
+const infoTitle = document.getElementById('info-title');
+const infoDesc = document.getElementById('info-desc');
+const infoMeta = document.getElementById('info-meta');
+const closeInfoBtn = document.getElementById('close-info');
+
+let targetCamPos = null;
+let targetLookAt = null;
+
+function focusLandmark(lm) {
+  infoCategory.textContent = lm.category;
+  infoTitle.textContent = lm.name;
+  infoDesc.textContent = lm.desc;
+  infoMeta.textContent = lm.meta;
+  infoCard.classList.remove('hidden');
+
+  targetCamPos = new THREE.Vector3(...lm.viewPos);
+  targetLookAt = new THREE.Vector3(...lm.pos);
+}
+
+closeInfoBtn.addEventListener('click', () => {
+  infoCard.classList.add('hidden');
+});
+
+// Camera Presets
+const presets = {
+  overview: { pos: [-48, 42, 58], target: [0, 2, 0] },
+  beach: { pos: [-34, 18, -10], target: [-8, 3, -10] },
+  hill: { pos: [-34, 22, 56], target: [-14, 5, 40] },
+  walking: { pos: [-28, 14, 30], target: [-12, 2, 22] }
+};
+
+document.querySelectorAll('#view-buttons .pill-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#view-buttons .pill-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const p = presets[btn.dataset.view];
+    if (p) {
+      targetCamPos = new THREE.Vector3(...p.pos);
+      targetLookAt = new THREE.Vector3(...p.target);
+    }
+  });
+});
+
+// Time of Day Presets
+const timePresets = {
+  day: { bg: 0x87ceeb, sunColor: 0xfff5e4, sunInt: 1.5, ambInt: 0.75, sunPos: [45, 65, 35] },
+  sunset: { bg: 0xfb923c, sunColor: 0xf97316, sunInt: 1.4, ambInt: 0.55, sunPos: [-55, 18, 25] },
+  night: { bg: 0x0f172a, sunColor: 0x60a5fa, sunInt: 0.45, ambInt: 0.35, sunPos: [-30, 50, -20] }
+};
+
+document.querySelectorAll('#time-buttons .pill-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#time-buttons .pill-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const t = timePresets[btn.dataset.time];
+    if (t) {
+      scene.background.setHex(t.bg);
+      scene.fog.color.setHex(t.bg);
+      sunLight.color.setHex(t.sunColor);
+      sunLight.intensity = t.sunInt;
+      ambientLight.intensity = t.ambInt;
+      sunLight.position.set(...t.sunPos);
+    }
+  });
+});
+
+// Raycasting for clicking pins
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+
+window.addEventListener('pointerdown', (e) => {
+  if (e.target !== renderer.domElement) return;
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(pinMeshes);
+  if (hits.length > 0) {
+    const lm = hits[0].object.parent.userData.landmark;
+    focusLandmark(lm);
+  }
+});
+
+// Resize handler
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// --- Animation Loop ---
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  // Gentle ocean waves
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const z = posAttr.getZ(i);
+    posAttr.setY(i, oceanBaseY[i] + Math.sin(x * 0.12 + t * 1.4) * 0.18 + Math.cos(z * 0.1 + t * 1.1) * 0.15);
+  }
+  posAttr.needsUpdate = true;
+
+  // Bobbing boats
+  boats.forEach((b) => {
+    b.mesh.position.y = -0.05 + Math.sin(t * 1.8 + b.offset) * 0.1;
+    b.mesh.rotation.z = Math.sin(t * 1.5 + b.offset) * 0.04;
+  });
+
+  // Floating landmark pins
+  pinMeshes.forEach((sphere, idx) => {
+    const grp = sphere.parent;
+    grp.position.y = grp.userData.baseY + Math.sin(t * 2.2 + idx) * 0.35;
+  });
+
+  // Smooth camera transition
+  if (targetCamPos && targetLookAt) {
+    camera.position.lerp(targetCamPos, 0.07);
+    controls.target.lerp(targetLookAt, 0.07);
+    if (camera.position.distanceTo(targetCamPos) < 0.25) {
+      targetCamPos = null;
+      targetLookAt = null;
+    }
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+animate();
