@@ -151,10 +151,26 @@ function stain(ctx,w,h,rng){
     ctx.fillStyle=g;ctx.fillRect(x,y,2+rng()*7,len);}
 }
 
-// One facade variant: weathered concrete/plaster, recessed glass windows with
-// varied curtains/reflections, balconies, AC units and a shopfront base.
-// Texture tile = 4 floors (512px), windows keep real-world scale via UVs.
-function createFacadeVariant(seed, base, trim, glassTone){
+
+// --- Walking Street club facades (rebuilt from the reference short) ---
+// Frame-by-frame the short shows NO residential buildings: a continuous
+// wall of 2-3 storey nightlife venues whose whole front is an LED panel —
+// gold geometric tiles with a neon ring logo, black/red chevron panels,
+// red vertical fins, multicolour LED canopies over open-air bars. Dark
+// charcoal base, saturated neon, glowing open ground floor. No windows,
+// no balconies, no white walls.
+const CLUB_STYLES=[
+  // [name, base, ledA, ledB, neon, pattern]
+  ['CLUB X','#101014','#ffd23f','#b8860b','#ff4dd8','gold'],
+  ['NEON','#0c0c12','#ff2a3c','#7a0d18','#ffffff','chevron'],
+  ['LIVE MUSIC','#0d1016','#22d3ee','#0e7490','#ff4dd8','grid'],
+  ['DISCO','#120d18','#a855f7','#5b21b6','#22d3ee','grid'],
+  ['BAR','#0e120c','#4ade80','#166534','#ffd23f','gold'],
+  ['KARAOKE','#140f0a','#fb923c','#9a3412','#ff2a3c','chevron'],
+  ['SEAFOOD','#0a1218','#38bdf8','#075985','#ffd23f','grid'],
+  ['HOTEL','#120c10','#f472b6','#9d174d','#ffffff','gold']
+];
+function createClubFacadeVariant(seed,style){
   const rng=mulberry(seed);
   const c=document.createElement('canvas');c.width=512;c.height=512;
   const ctx=c.getContext('2d');
@@ -162,99 +178,95 @@ function createFacadeVariant(seed, base, trim, glassTone){
   const ectx=ec.getContext('2d');ectx.fillStyle='#000';ectx.fillRect(0,0,512,512);
   const bc=document.createElement('canvas');bc.width=512;bc.height=512;
   const bctx=bc.getContext('2d');bctx.fillStyle='#808080';bctx.fillRect(0,0,512,512);
-
+  const [name,base,ledA,ledB,neon,pattern]=style;
   ctx.fillStyle=base;ctx.fillRect(0,0,512,512);
-  // large soft tonal patches so walls are never one flat colour
-  for(let i=0;i<40;i++){const x=rng()*512,y=rng()*512,r=40+rng()*130;
-    const g=ctx.createRadialGradient(x,y,0,x,y,r);
-    const dark=rng()>0.5;
-    g.addColorStop(0,dark?'rgba(45,32,24,0.20)':'rgba(255,214,170,0.06)');
-    g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;
-    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
-  noiseOver(ctx,512,512,rng,9000,0.18);noiseOver(ctx,512,512,rng,1400,0.04,false);
-  stain(ctx,512,512,rng);
-  // floor slab lines + vertical panel joints
-  ctx.strokeStyle='rgba(40,38,32,0.28)';ctx.lineWidth=2;
-  for(let y=0;y<=512;y+=128){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(512,y);ctx.stroke();}
-  ctx.strokeStyle='rgba(40,38,32,0.12)';
-  for(let x=0;x<=512;x+=128){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke();}
-
-  const cols=4,rows=4,cw=512/cols,ch=512/rows;
-  for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
-    const x=col*cw+22,y=r*ch+20,w=cw-44,h=ch-52;
-    const balcony=rng()>0.32;
-    // recess shadow + frame
-    ctx.fillStyle='rgba(30,28,24,0.55)';ctx.fillRect(x-4,y-3,w+8,h+7);
-    ctx.fillStyle=trim;ctx.fillRect(x-3,y-3,w+6,h+6);
-    // glass with sky reflection gradient and per-window variation
-    const g=ctx.createLinearGradient(x,y,x+w*0.7,y+h);
-    const t=rng();
-    if(t<0.18){g.addColorStop(0,'#6b7c86');g.addColorStop(1,'#39454d');}        // curtained
-    else if(t<0.30){g.addColorStop(0,'#20262b');g.addColorStop(1,'#11151a');}   // dark/open
-    else{g.addColorStop(0,glassTone);g.addColorStop(0.55,'#7fa3b8');g.addColorStop(1,'#33475a');}
-    ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
-    // diagonal reflection streak
-    ctx.fillStyle='rgba(210,235,255,0.12)';
-    ctx.beginPath();ctx.moveTo(x+w*0.15,y+h);ctx.lineTo(x+w*0.55,y);ctx.lineTo(x+w*0.75,y);ctx.lineTo(x+w*0.35,y+h);ctx.fill();
-    // mullions
-    ctx.strokeStyle='rgba(43,36,32,0.92)';ctx.lineWidth=3;
-    ctx.strokeRect(x,y,w,h);
-    ctx.beginPath();ctx.moveTo(x+w/2,y);ctx.lineTo(x+w/2,y+h);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(x,y+h*0.42);ctx.lineTo(x+w,y+h*0.42);ctx.stroke();
-    // sill + grime under window
-    ctx.fillStyle=trim;ctx.fillRect(x-5,y+h+3,w+10,5);
-    const sg=ctx.createLinearGradient(0,y+h+8,0,y+h+30);
-    sg.addColorStop(0,'rgba(60,55,45,0.25)');sg.addColorStop(1,'rgba(60,55,45,0)');
-    ctx.fillStyle=sg;ctx.fillRect(x,y+h+8,w,22);
-    if(balcony){
-      // slab + railing bars
-      ctx.fillStyle='rgba(50,48,44,0.85)';ctx.fillRect(x-10,y+h+10,w+20,7);
-      ctx.strokeStyle='rgba(35,38,42,0.9)';ctx.lineWidth=2;
-      for(let bx=x-8;bx<x+w+8;bx+=7){ctx.beginPath();ctx.moveTo(bx,y+h-16);ctx.lineTo(bx,y+h+10);ctx.stroke();}
-      ctx.beginPath();ctx.moveTo(x-10,y+h-16);ctx.lineTo(x+w+10,y+h-16);ctx.stroke();
-      if(rng()>0.55){ // laundry / towels on the balcony rail, very Pattaya
-        const cloth=['#e4572e','#2e86ab','#f2c14e','#d94f70','#3f9e4d'];
-        for(let ci=0;ci<3;ci++){ctx.fillStyle=cloth[Math.floor(rng()*cloth.length)];
-          ctx.fillRect(x+4+ci*(w/3),y+h-15,w/4,13+rng()*8);}
+  ectx.fillStyle='#050505';ectx.fillRect(0,0,512,512);
+  // Upper LED panel (top ~62% of facade, like the short)
+  const panelH=318;
+  if(pattern==='gold'){
+    // gold geometric tile wall: staggered bright/dark blocks
+    for(let y=0;y<panelH;y+=26)for(let x=-26;x<512;x+=52){
+      const off=(y/26)%2?26:0, t=rng();
+      ctx.fillStyle=t>0.45?ledA:ledB;ctx.globalAlpha=0.55+t*0.45;
+      ctx.fillRect(x+off+2,y+2,48,22);
+      ectx.fillStyle=ledA;ectx.globalAlpha=0.25+t*0.55;
+      ectx.fillRect(x+off+2,y+2,48,22);
+    }
+    ctx.globalAlpha=1;ectx.globalAlpha=1;
+  }else if(pattern==='chevron'){
+    // black panel, glowing chevrons >>> and diagonal slashes
+    ctx.fillStyle='#0a0a0e';ctx.fillRect(0,0,512,panelH);
+    for(let i=0;i<3;i++){
+      const x=70+i*150;
+      for(const g of [ctx,ectx]){
+        g.strokeStyle=ledA;g.lineWidth=20;g.lineCap='round';
+        g.beginPath();g.moveTo(x,70);g.lineTo(x+80,panelH/2);g.lineTo(x,panelH-70);g.stroke();
+        g.strokeStyle=neon;g.lineWidth=5;
+        g.beginPath();g.moveTo(x+26,90);g.lineTo(x+92,panelH/2);g.lineTo(x+26,panelH-90);g.stroke();
       }
     }
-    if(rng()>0.38){ // outdoor AC unit beside window (dense on Pattaya facades)
-      const ax=x+w-16,ay=y+h-2;
-      ctx.fillStyle='#8d9291';ctx.fillRect(ax,ay,26,18);
-      ctx.strokeStyle='rgba(90,95,100,0.8)';ctx.lineWidth=1;ctx.strokeRect(ax,ay,26,18);
-      ctx.beginPath();ctx.arc(ax+13,ay+9,6,0,7);ctx.stroke();
+    ctx.strokeStyle=ledA;ctx.globalAlpha=0.5;ctx.lineWidth=4;
+    for(let i=0;i<14;i++){const x=rng()*512,y=rng()*panelH;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+34,y-18);ctx.stroke();}
+    ctx.globalAlpha=1;
+  }else{
+    // multicolour LED grid canopy wall
+    const cols=['#ff2a3c','#22d3ee','#4ade80','#ffd23f','#a855f7','#ff4dd8'];
+    for(let y=0;y<panelH;y+=32)for(let x=0;x<512;x+=64){
+      const col=cols[Math.floor(rng()*cols.length)];
+      ctx.strokeStyle=col;ctx.lineWidth=5;ctx.globalAlpha=0.9;
+      ctx.strokeRect(x+5,y+5,54,22);
+      ectx.strokeStyle=col;ectx.lineWidth=5;ectx.globalAlpha=0.85;
+      ectx.strokeRect(x+5,y+5,54,22);
     }
-    // bump: windows recessed, frames raised
-    bctx.fillStyle='#4a4a4a';bctx.fillRect(x,y,w,h);
-    bctx.strokeStyle='#c8c8c8';bctx.lineWidth=4;bctx.strokeRect(x,y,w,h);
-    if(rng()>0.42){ectx.fillStyle=rng()>0.22?'#ffd98a':'#bfe3ff';ectx.fillRect(x+3,y+3,w-6,h-6);}
+    ctx.globalAlpha=1;ectx.globalAlpha=1;
+    ctx.fillStyle=ledA;ctx.globalAlpha=0.20;ctx.fillRect(0,0,512,panelH);ctx.globalAlpha=1;
   }
-  // tangled service cables stapled across the facade
-  ctx.strokeStyle='rgba(25,25,28,0.55)';
-  for(let i=0;i<7;i++){const y0=rng()*512;ctx.lineWidth=1+rng()*1.6;ctx.beginPath();
-    ctx.moveTo(0,y0);ctx.bezierCurveTo(150,y0+14-rng()*28,360,y0+14-rng()*28,512,y0+(rng()-0.5)*30);ctx.stroke();}
-  // darker weathered base band
-  const bg=ctx.createLinearGradient(0,452,0,512);
-  bg.addColorStop(0,'rgba(50,46,40,0)');bg.addColorStop(1,'rgba(50,46,40,0.35)');
-  ctx.fillStyle=bg;ctx.fillRect(0,452,512,60);
-
+  // Big neon ring logo + letter, centre of panel (XS-style in the short)
+  for(const g of [ctx,ectx]){
+    g.strokeStyle=neon;g.lineWidth=9;
+    g.beginPath();g.arc(256,panelH/2,74,0,7);g.stroke();
+    g.strokeStyle='#ffffff';g.lineWidth=4;
+    g.beginPath();g.arc(256,panelH/2,62,0,7);g.stroke();
+    g.fillStyle='#ffffff';g.textAlign='center';g.textBaseline='middle';
+    g.font='bold 84px sans-serif';g.fillText(name[0],256,panelH/2+4);
+  }
+  // Venue name band under panel
+  ctx.fillStyle='#050507';ctx.fillRect(0,panelH,512,54);
+  ectx.fillStyle='#000';ectx.fillRect(0,panelH,512,54);
+  for(const g of [ctx,ectx]){
+    g.fillStyle=ledA;g.textAlign='center';g.textBaseline='middle';
+    g.font='bold 44px sans-serif';g.fillText(name,256,panelH+28);
+  }
+  // Open glowing ground floor: warm interior, bar counter, stools, people
+  const gy=panelH+54;
+  const ig=ctx.createLinearGradient(0,gy,0,512);
+  ig.addColorStop(0,'#3a2410');ig.addColorStop(0.55,'#7a4a16');ig.addColorStop(1,'#2a1808');
+  ctx.fillStyle=ig;ctx.fillRect(0,gy,512,512-gy);
+  ectx.fillStyle='#8a5a20';ectx.fillRect(0,gy,512,512-gy);
+  // hanging bulbs / screens inside
+  for(let i=0;i<9;i++){const x=28+i*57;
+    ctx.fillStyle=i%2?'#ffe9a8':'#7dd3fc';ctx.beginPath();ctx.arc(x,gy+22,7,0,7);ctx.fill();
+    ectx.fillStyle='#ffd98a';ectx.beginPath();ectx.arc(x,gy+22,7,0,7);ectx.fill();}
+  for(let i=0;i<3;i++){ctx.fillStyle='#123524';ctx.fillRect(40+i*170,gy+38,110,52);
+    ctx.fillStyle='#4ade80';ctx.globalAlpha=0.55;ctx.fillRect(46+i*170,gy+44,98,40);ctx.globalAlpha=1;}
+  // bar counter + stools + silhouettes
+  ctx.fillStyle='#160f08';ctx.fillRect(0,452,512,34);
+  ctx.fillStyle=ledA;ctx.fillRect(0,448,512,5);
+  ectx.fillStyle=ledA;ectx.fillRect(0,448,512,5);
+  for(let i=0;i<8;i++){const x=34+i*64;
+    ctx.fillStyle='#0a0a0a';ctx.fillRect(x,486,26,8);ctx.fillRect(x+11,494,4,18);
+    ctx.beginPath();ctx.arc(x+13,432,11,0,7);ctx.fill();ctx.fillRect(x+2,442,22,34);}
+  // red step glow at entrance, as in the short
+  ctx.fillStyle='#ff2a3c';ctx.fillRect(0,502,512,10);
+  ectx.fillStyle='#ff2a3c';ectx.fillRect(0,502,512,10);
+  noiseOver(ctx,512,512,rng,2500,0.10);
   const mk=(cv,srgb)=>{const t=new THREE.CanvasTexture(cv);
-    t.wrapS=t.wrapT=THREE.RepeatWrapping;if(srgb)t.colorSpace=THREE.SRGBColorSpace;return t;};
-  return {map:mk(c,true),emissiveMap:mk(ec,true),bumpMap:mk(bc,false)};
+    t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;if(srgb)t.colorSpace=THREE.SRGBColorSpace;return t;};
+  return {map:mk(c,true),emissiveMap:mk(ec,true),bumpMap:mk(bc,false),style};
 }
+const facadeVariants=CLUB_STYLES.map((st,i)=>createClubFacadeVariant(3000+i*104729,st));
 
-// Pattaya road palette (Soi Buakhao / Second Road / Beach Road reference):
-// strongly saturated, weathered shophouse colours — peach, mint, pink,
-// mustard yellow, blue and terracotta. Deliberately NO white, cream or
-// light-grey bases/trims: pastel facades washed out to white buildings
-// under ACES tone mapping + daylight, which is the bug this fixes.
-const FACADE_STYLES=[
-  ['#d97e4a','#8a3b24','#3d6e8c'],['#4fae8a','#1f5c46','#2c5a72'],
-  ['#c94f73','#8c2f4d','#33566e'],['#d9a441','#8a5a17','#3a627a'],
-  ['#4a7fb5','#274b73','#274b63'],['#b85c38','#6e2f1c','#31586b'],
-  ['#3f9e94','#1c5a54','#2a5266'],['#b85a88','#7c3560','#334f6e']
-];
-const facadeVariants=FACADE_STYLES.map((st,i)=>createFacadeVariant(1000+i*7919,st[0],st[1],st[2]));
 
 function createRoofTexture(){
   const rng=mulberry(777);const c=document.createElement('canvas');c.width=c.height=256;
@@ -275,7 +287,7 @@ function createRoadTexture() {
   c.width = 256;
   c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#33373c';
+  ctx.fillStyle = '#2c2833';
   ctx.fillRect(0, 0, 256, 512);
   const rrng = mulberry(4242);
   for (let i = 0; i < 22; i++) { // repair patches / oil stains
@@ -296,19 +308,18 @@ function createRoadTexture() {
     ctx.fillRect(Math.random() * 256, Math.random() * 512, 2, 2);
   }
 
-  // Curbs & yellow edge lines
-  ctx.fillStyle = '#9aa0a4';
-  ctx.fillRect(0, 0, 10, 512);
-  ctx.fillRect(246, 0, 10, 512);
-  ctx.fillStyle = 'rgba(212,175,55,0.85)';
-  ctx.fillRect(16, 0, 4, 512);
-  ctx.fillRect(236, 0, 4, 512);
-
-  // Dashed white center line
-  ctx.fillStyle = 'rgba(240,242,240,0.88)';
-  for (let y = 20; y < 512; y += 64) {
-    ctx.fillRect(124, y, 8, 32);
+  // Brick pavers like Walking Street in the short: dark purple-grey
+  // blocks with pale joints, neon sheen, no centre line (pedestrian).
+  ctx.strokeStyle = 'rgba(190,180,205,0.28)'; ctx.lineWidth = 2;
+  for (let y = 0; y <= 512; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+  for (let r = 0; r < 16; r++) for (let x = (r % 2) * 32; x <= 256; x += 64) {
+    ctx.beginPath(); ctx.moveTo(x, r * 32); ctx.lineTo(x, r * 32 + 32); ctx.stroke();
   }
+  const sheen = ctx.createLinearGradient(0, 0, 256, 0);
+  sheen.addColorStop(0, 'rgba(255,45,120,0.10)');
+  sheen.addColorStop(0.5, 'rgba(90,80,200,0.06)');
+  sheen.addColorStop(1, 'rgba(255,190,40,0.10)');
+  ctx.fillStyle = sheen; ctx.fillRect(0, 0, 256, 512);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 14);
@@ -551,11 +562,10 @@ const buildingMats = [];
 // Buakhao / Second Road: massage, pharmacy, hotel, bar, cafe, tattoo,
 // currency exchange. Procedural canvas signs, emissive at night.
 const SIGN_DEFS=[
-  ['MASSAGE','นวด','#c1272d','#ffffff'],['PHARMACY','ยา','#c1272d','#ffe9a8'],
-  ['HOTEL','โรงแรม','#14477d','#ffd23f'],['BAR','บาร์','#14141c','#ff4d6d'],
-  ['CAFE','กาแฟ','#0f6b4f','#ffffff'],['TATTOO','สัก','#f2c14e','#14141c'],
-  ['EXCHANGE','แลกเงิน','#0b5fa5','#ffffff'],['RESTAURANT','อาหาร','#e4572e','#ffffff'],
-  ['MART','ร้านค้า','#0f8a4d','#ffffff'],['ROOMS','ห้องพัก','#5b2a86','#ffffff']
+  ['CLUB X','คลับ','#14141c','#ff4dd8'],['LIVE MUSIC','ดนตรีสด','#0e7490','#ffffff'],
+  ['NEON BAR','บาร์','#7a0d18','#ffd23f'],['DISCO','ดิสโก้','#5b21b6','#22d3ee'],
+  ['KARAOKE','คาราโอเกะ','#9a3412','#ffffff'],['SEAFOOD','อาหารทะเล','#075985','#ffd23f'],
+  ['HOTEL','โรงแรม','#9d174d','#ffffff'],['OPEN AIR','บาร์เปิด','#166534','#ffe9a8']
 ];
 function createSignTexture(def,vertical=false){
   const c=document.createElement('canvas');
@@ -592,87 +602,67 @@ const parapetMat = new THREE.MeshStandardMaterial({ color: 0x8a4a32, roughness: 
 const roofUnitMat = new THREE.MeshStandardMaterial({ color: 0x6f7a7c, roughness: 0.7, metalness: 0.25 });
 let buildingIndex = 0;
 
+
+// Walking Street venue, rebuilt from the short: dark 2-3 storey block,
+// whole front is the LED club facade, red vertical fins on the corner,
+// glowing open ground floor, big blade sign, roof sign. No windows,
+// balconies, awnings or white walls — those buildings are removed.
+const finMats=[0xff2a3c,0xff4dd8,0x22d3ee,0xffd23f].map(col=>{
+  const m=new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0,roughness:0.4});
+  buildingMats.push(m);return m;});
+const darkBlockMat=new THREE.MeshStandardMaterial({color:0x14161c,roughness:0.85});
 function createBuilding(x, z, w, d, h, colorHex) {
   const idx = buildingIndex++;
   const variant = facadeVariants[idx % facadeVariants.length];
-  const geo = new THREE.BoxGeometry(w, h, d);
-  // Scale UVs so windows/floors keep a constant real-world size on every
-  // building instead of stretching one texture over any box.
-  // Tile = 4 floors; one floor ~= 0.95 world units, one bay ~= 0.85.
-  const uv = geo.attributes.uv;
-  const faceU = [d, d, w, w, w, w]; // +x,-x,+y,-y,+z,-z
-  const offU = (idx % 4) * 0.25, offV = (idx % 3) * 0.33;
-  for (let f = 0; f < 6; f++) {
-    for (let v = 0; v < 4; v++) {
-      const i = f * 4 + v;
-      if (f === 2 || f === 3) uv.setXY(i, uv.getX(i) * w * 0.5, uv.getY(i) * d * 0.5);
-      else uv.setXY(i, offU + uv.getX(i) * Math.max(1, Math.round(faceU[f] / 3.4)),
-                       offV + uv.getY(i) * Math.max(0.5, h / 3.8));
-    }
-  }
-  const sideMat = new THREE.MeshStandardMaterial({
-    color: colorHex || buildingColors[idx % buildingColors.length],
-    map: variant.map,
-    bumpMap: variant.bumpMap,
-    bumpScale: 0.6,
-    emissive: new THREE.Color(0xffffff),
-    emissiveMap: variant.emissiveMap,
-    emissiveIntensity: 0,
-    roughness: 0.82,
-    metalness: 0.04
+  h = 2.1 + (idx % 4) * 0.45; // 2-3 storeys only, like the short
+  const group = new THREE.Group();
+  const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), darkBlockMat);
+  block.position.y = h / 2;
+  block.castShadow = true; block.receiveShadow = true;
+  group.add(block);
+  // LED facade panels, front and back
+  const panelMat = new THREE.MeshStandardMaterial({
+    map: variant.map, emissive: 0xffffff, emissiveMap: variant.emissiveMap,
+    emissiveIntensity: 0.35, roughness: 0.5, metalness: 0.1
   });
-  buildingMats.push(sideMat);
-  const b = new THREE.Mesh(geo, [sideMat, sideMat, roofMat, roofMat, sideMat, sideMat]);
-  b.position.set(x, 1.15 + h / 2, z);
-  b.castShadow = true;
-  b.receiveShadow = true;
-  scene.add(b);
-
-  // Roof parapet lip + rooftop units so tops are not flat blank slabs
-  const topY = 1.15 + h;
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.16, d + 0.14), parapetMat);
-  lip.position.set(x, topY + 0.05, z);
-  lip.castShadow = true; lip.receiveShadow = true;
-  scene.add(lip);
-  const units = h > 6 ? 3 : (h > 3 ? 2 : 1);
-  for (let u = 0; u < units; u++) {
-    const uw = 0.35 + ((idx * 7 + u * 13) % 10) / 28;
-    const unit = new THREE.Mesh(new THREE.BoxGeometry(uw, 0.22, uw * 0.8), roofUnitMat);
-    unit.position.set(
-      x + (((idx + u * 3) % 5) - 2) * w * 0.16,
-      topY + 0.22,
-      z + (((idx * 2 + u) % 5) - 2) * d * 0.16
-    );
-    unit.castShadow = true;
-    scene.add(unit);
-  }
-  // Pattaya shophouse ground floor on every building: dark glass shopfront,
-  // a big saturated signboard band, a sloped awning over the pavement and a
-  // vertical blade sign sticking out over the street.
-  const shopfront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.62, d + 0.16), shopGlassMat);
-  shopfront.position.set(x, 1.15 + 0.31, z);
-  shopfront.castShadow = true; shopfront.receiveShadow = true;
-  scene.add(shopfront);
-  const signMat = signMats[idx % signMats.length];
+  buildingMats.push(panelMat);
   for (const side of [1, -1]) {
-    const board = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.34, 0.07),
-      [signMat, signMat, signMat, signMat, signMat, signMat]);
-    board.position.set(x, 1.15 + 0.82, z + side * (d / 2 + 0.13));
-    board.castShadow = true;
-    scene.add(board);
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, 0.045, 0.55),
-      awningMats[idx % awningMats.length]);
-    awning.position.set(x, 1.15 + 0.60, z + side * (d / 2 + 0.34));
-    awning.rotation.x = side * 0.38;
-    awning.castShadow = true; awning.receiveShadow = true;
-    scene.add(awning);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), panelMat);
+    panel.position.set(0, h / 2, side * (d / 2 + 0.03));
+    if (side < 0) panel.rotation.y = Math.PI;
+    group.add(panel);
+    // red/neon vertical fins down one corner, as beside XS in the short
+    for (let f = 0; f < 4; f++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.07, h * 0.92, 0.16),
+        finMats[idx % finMats.length]);
+      fin.position.set(w / 2 - 0.12 - f * 0.16, h / 2, side * (d / 2 + 0.10));
+      group.add(fin);
+    }
+    // glowing entrance step strip
+    const step = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.30),
+      finMats[(idx + 1) % finMats.length]);
+    step.position.set(0, 0.03, side * (d / 2 + 0.22));
+    group.add(step);
   }
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.05, 0.30),
+  // flat dark roof + roof sign board
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.10, d + 0.12),
+    new THREE.MeshStandardMaterial({ color: 0x1c1e24, roughness: 0.95 }));
+  roof.position.y = h + 0.05; roof.castShadow = true;
+  group.add(roof);
+  const signMat = signMats[idx % signMats.length];
+  const roofSign = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, 0.42, 0.07),
+    [signMat, signMat, signMat, signMat, signMat, signMat]);
+  roofSign.position.set(0, h + 0.36, d / 2 - 0.2);
+  group.add(roofSign);
+  // tall vertical blade sign over the street
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.5, 0.38),
     bladeSignMats[(idx * 3 + 1) % bladeSignMats.length]);
-  blade.position.set(x + w / 2 + 0.10, 1.15 + Math.min(h - 0.4, 1.75), z + d / 2 + 0.28);
+  blade.position.set(-w / 2 - 0.08, h * 0.62, d / 2 + 0.30);
   blade.castShadow = true;
-  scene.add(blade);
-  return b;
+  group.add(blade);
+  group.position.set(x, 1.15, z);
+  scene.add(group);
+  return group;
 }
 
 // Deterministic pseudo-random for clean city layout
@@ -682,22 +672,69 @@ function rand() {
   return (seed - 1) / 2147483646;
 }
 
-for (let gx = -8; gx <= 18; gx += 4.2) {
-  for (let gz = -46; gz <= 20; gz += 4.5) {
-    if (rand() < 0.22) continue;
-    // Skip road corridors
-    if (Math.abs(gz + 12) < 2.2 || Math.abs(gz + 34) < 2.2 || Math.abs(gz - 14) < 2.2) continue;
-    if (Math.abs(gx + 3) < 2.0) continue;
 
-    const w = 1.5 + rand() * 1.5;
-    const d = 1.6 + rand() * 1.6;
-    const nearBeach = gx < -2;
-    // Pattaya roads are 3-5 floor shophouses; only an occasional hotel /
-    // condo tower rises behind them. No generic white tower blocks.
-    const tower = rand() < (nearBeach ? 0.14 : 0.05);
-    const h = tower ? 6.5 + rand() * 5.5 : 1.9 + rand() * 2.5;
-    createBuilding(gx + (rand() - 0.5) * 1.2, gz + (rand() - 0.5) * 1.2, w, d, h);
+// Continuous venue rows lining both sides of the streets, shoulder to
+// shoulder like Walking Street in the short — no gaps, no towers.
+function venueRow(x0, z0, x1, z1, facing) {
+  const dx = x1 - x0, dz = z1 - z0;
+  const len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len;
+  let t = 0;
+  while (t < len - 1.6) {
+    const w = 1.9 + rand() * 1.3;
+    const cx = x0 + ux * (t + w / 2), cz = z0 + uz * (t + w / 2);
+    const b = createBuilding(cx, cz, w, 1.9, 2.6);
+    b.rotation.y = facing;
+    t += w + 0.06;
   }
+}
+// Walking Street itself (x=-12): venues both sides, fronts to the street
+venueRow(-13.9, 12, -13.9, 32, Math.PI / 2);
+venueRow(-10.1, 12, -10.1, 32, -Math.PI / 2);
+// Beach Road (x=-12 north) and Second Road (x=-3)
+venueRow(-13.9, -46, -13.9, 10, Math.PI / 2);
+venueRow(-10.1, -46, -10.1, 10, -Math.PI / 2);
+venueRow(-4.9, -46, -4.9, 20, Math.PI / 2);
+venueRow(-1.1, -46, -1.1, 20, -Math.PI / 2);
+// Cross streets Klang / Nuea / Tai
+for (const cz of [-12, -34, 14]) {
+  venueRow(0, cz - 1.9, 20, cz - 1.9, 0);
+  venueRow(0, cz + 1.9, 20, cz + 1.9, Math.PI);
+}
+// East blocks behind Second Road
+venueRow(3.2, -44, 3.2, 18, Math.PI / 2);
+venueRow(9.5, -44, 9.5, 18, -Math.PI / 2);
+venueRow(15.5, -44, 15.5, 18, Math.PI / 2);
+
+
+// --- Walking Street dressing from the short: red lantern strings across
+// the street and a standing crowd on the brick pavement ---
+const lanternMat = new THREE.MeshStandardMaterial({ color: 0xff2a3c, emissive: 0xff2a3c, emissiveIntensity: 0.7, roughness: 0.5 });
+buildingMats.push(lanternMat);
+for (let lz = 14; lz <= 31; lz += 3.4) {
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), lanternMat);
+    lantern.scale.y = 0.82;
+    lantern.position.set(-13.6 + t * 3.2, 4.35 - Math.sin(t * Math.PI) * 0.35, lz);
+    scene.add(lantern);
+  }
+}
+const crowdMats = [0x1f2937, 0x111827, 0x7f1d2d, 0xe5e7eb, 0x334155, 0x9d174d].map(col =>
+  new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
+const crowdSkin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.7 });
+for (let i = 0; i < 90; i++) {
+  const px = -13.4 + rand() * 2.9, pz = 12.5 + rand() * 19;
+  const person = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.52, 0.13), crowdMats[i % crowdMats.length]);
+  body.position.y = 0.62;
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.38, 0.12), crowdMats[(i + 2) % crowdMats.length]);
+  legs.position.y = 0.19;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), crowdSkin);
+  head.position.y = 1.0;
+  person.add(body, legs, head);
+  person.position.set(px, 1.47, pz);
+  person.rotation.y = rand() * Math.PI * 2;
+  scene.add(person);
 }
 
 // --- Boats in Pattaya Bay ---
@@ -1145,7 +1182,7 @@ const timePresets = { day: 10.5, sunset: 17.75, night: 22.5 };
 const skyPalette = {
   dayTop: new THREE.Color(0x3d7dc4), dayHor: new THREE.Color(0xd9e9f2),
   duskTop: new THREE.Color(0x46589e), duskHor: new THREE.Color(0xf6a45c),
-  nightTop: new THREE.Color(0x060d1f), nightHor: new THREE.Color(0x1c2a44),
+  nightTop: new THREE.Color(0x050818), nightHor: new THREE.Color(0x1a1440),
   sunHigh: new THREE.Color(0xfff1dc), sunLow: new THREE.Color(0xff8f3d),
   ambDay: new THREE.Color(0xdfeaf5), ambNight: new THREE.Color(0x93a9cc),
   hemiDay: new THREE.Color(0xbdd9f2), hemiNight: new THREE.Color(0x33455f)
@@ -1206,7 +1243,7 @@ function applyTimeOfDay(hour) {
   scene.environmentIntensity = 0.06 + daylight * 0.18;
 
   // Windows light up as daylight fades.
-  const windowGlow = (1 - daylight) * 0.85;
+  const windowGlow = 0.30 + (1 - daylight) * 1.15; // LED facades glow day and night, strongest after dark like the short
   buildingMats.forEach((m) => { m.emissiveIntensity = windowGlow; });
 }
 
