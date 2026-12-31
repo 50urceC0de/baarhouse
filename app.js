@@ -8,22 +8,63 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fc7e8);
 scene.fog = new THREE.Fog(0xbcd6ea, 90, 340);
 
-// Gradient sky dome with sun glow (procedural, no external assets)
+// Gradient sky dome with a real sun disc, crescent moon and stars.
+// Sun/moon directions and amounts are driven by the time-of-day system below.
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: {
     topColor: { value: new THREE.Color(0x3d7dc4) },
     horizonColor: { value: new THREE.Color(0xd9e9f2) },
-    sunDir: { value: new THREE.Vector3(45, 65, 35).normalize() },
-    sunColor: { value: new THREE.Color(0xfff2d8) }
+    sunDir: { value: new THREE.Vector3(0.3, 0.76, 0.42).normalize() },
+    sunColor: { value: new THREE.Color(0xfff2d8) },
+    sunAmount: { value: 1.0 },
+    moonDir: { value: new THREE.Vector3(-0.3, -0.76, -0.42).normalize() },
+    moonAmount: { value: 0.0 },
+    starAmount: { value: 0.0 },
+    duskAmount: { value: 0.0 },
+    timeSec: { value: 0.0 }
   },
   vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `varying vec3 vDir; uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 sunDir; uniform vec3 sunColor;
-    void main(){ float h = clamp(vDir.y, 0.0, 1.0);
+  fragmentShader: `varying vec3 vDir;
+    uniform vec3 topColor; uniform vec3 horizonColor;
+    uniform vec3 sunDir; uniform vec3 sunColor; uniform float sunAmount;
+    uniform vec3 moonDir; uniform float moonAmount;
+    uniform float starAmount; uniform float duskAmount; uniform float timeSec;
+    float hash13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    void main(){
+      vec3 dir = normalize(vDir);
+      float h = clamp(dir.y, 0.0, 1.0);
       vec3 col = mix(horizonColor, topColor, pow(h, 0.55));
-      float s = max(dot(normalize(vDir), sunDir), 0.0);
-      col += sunColor * (pow(s, 350.0) * 1.2 + pow(s, 18.0) * 0.18);
-      gl_FragColor = vec4(col, 1.0); }`
+      // Warm band around the sun azimuth at dawn/dusk.
+      float sunAz = max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(sunDir.x, 0.0, sunDir.z))), 0.0);
+      col += vec3(1.0, 0.45, 0.16) * pow(sunAz, 3.0) * (1.0 - h) * duskAmount * 0.45;
+      // Stars fade in with darkness, only above the horizon glow.
+      if (starAmount > 0.001 && dir.y > 0.02) {
+        vec3 cell = floor(dir * 160.0);
+        float star = step(0.9975, hash13(cell));
+        float twinkle = 0.75 + 0.25 * sin(timeSec * 2.0 + hash13(cell + 7.0) * 40.0);
+        col += vec3(0.9, 0.95, 1.0) * star * twinkle * starAmount * smoothstep(0.02, 0.25, dir.y);
+      }
+      // Moon: pale disc opposite the sun, with a phase shadow and faint maria.
+      float m = dot(dir, moonDir);
+      float moonDisc = smoothstep(0.99895, 0.99935, m);
+      if (moonDisc > 0.0 && moonAmount > 0.001) {
+        vec3 tangent = normalize(cross(moonDir, vec3(0.0, 1.0, 0.0)));
+        vec3 shadowDir = normalize(moonDir + tangent * 0.030 + vec3(0.0, 0.010, 0.0));
+        float phaseShadow = smoothstep(0.99895, 0.99935, dot(dir, shadowDir));
+        float maria = 0.88 + 0.12 * sin(dir.x * 160.0) * sin(dir.y * 130.0 + 1.7) * sin(dir.z * 150.0);
+        vec3 moonCol = vec3(0.92, 0.95, 1.0) * maria * (1.0 - phaseShadow * 0.85);
+        col = mix(col, moonCol, moonDisc * moonAmount);
+        col += vec3(0.55, 0.65, 0.9) * pow(max(m, 0.0), 220.0) * 0.22 * moonAmount;
+      }
+      // Sun: bright disc plus halo; both vanish below the horizon.
+      float s = max(dot(dir, sunDir), 0.0);
+      float sunDisc = smoothstep(0.99935, 0.99965, s);
+      col += sunColor * (sunDisc * 1.6 + pow(s, 350.0) * 0.9 + pow(s, 18.0) * 0.20) * sunAmount;
+      // Darken below the horizon so the dome edge never glows.
+      col *= mix(0.55, 1.0, smoothstep(-0.12, 0.02, dir.y));
+      gl_FragColor = vec4(col, 1.0);
+    }`
 });
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(480, 24, 16), skyMat));
 
@@ -78,6 +119,23 @@ scene.add(sunLight);
 
 const hemiLight = new THREE.HemisphereLight(0xbdd9f2, 0x8a7f6a, 0.55);
 scene.add(hemiLight);
+
+// Moonlight takes over at night, from the moon's position opposite the sun.
+// Only one of sun/moon casts shadows at a time (toggled by time of day).
+const moonLight = new THREE.DirectionalLight(0xa9c4ee, 0.0);
+moonLight.position.set(-30, 55, -25);
+moonLight.castShadow = false;
+moonLight.shadow.mapSize.set(2048, 2048);
+moonLight.shadow.bias = -0.0004;
+moonLight.shadow.normalBias = 0.03;
+moonLight.shadow.radius = 3;
+moonLight.shadow.camera.near = 10;
+moonLight.shadow.camera.far = 200;
+moonLight.shadow.camera.left = -d;
+moonLight.shadow.camera.right = d;
+moonLight.shadow.camera.top = d;
+moonLight.shadow.camera.bottom = -d;
+scene.add(moonLight);
 
 // --- Procedural Canvas Textures (High-Detail) ---
 // Seeded RNG so facades are stable between loads
@@ -899,34 +957,115 @@ document.querySelectorAll('#view-buttons .pill-btn').forEach((btn) => {
   });
 });
 
-// Time of Day Presets
-const timePresets = {
-  day: { bg: 0xbcd6ea, skyTop: 0x3d7dc4, skyHor: 0xd9e9f2, sunColor: 0xfff1dc, sunInt: 2.6, ambInt: 0.38, exposure: 1.05, sunPos: [45, 65, 35] },
-  sunset: { bg: 0xe8b48f, skyTop: 0x5b6fae, skyHor: 0xf6c390, sunColor: 0xff9a4d, sunInt: 2.0, ambInt: 0.3, exposure: 1.0, sunPos: [-55, 18, 25] },
-  night: { bg: 0x101827, skyTop: 0x0a1224, skyHor: 0x24344d, sunColor: 0x8fb4e8, sunInt: 0.5, ambInt: 0.22, exposure: 0.95, sunPos: [-30, 50, -20] }
+// --- Time of Day: real sun/moon arc ---
+// Buttons pick an hour; the clock then travels forward through the hours
+// (day -> sunset -> night -> dawn -> day), so the sun crosses the sky,
+// sets in the west, and the moon rises opposite it. Everything — sky
+// colours, sun/moon discs, stars, light colour/intensity, shadow
+// direction, fog, exposure, lit windows — is derived from the sun's
+// elevation, so all of it stays in sync during the transition.
+const timePresets = { day: 10.5, sunset: 17.75, night: 22.5 };
+const skyPalette = {
+  dayTop: new THREE.Color(0x3d7dc4), dayHor: new THREE.Color(0xd9e9f2),
+  duskTop: new THREE.Color(0x46589e), duskHor: new THREE.Color(0xf6a45c),
+  nightTop: new THREE.Color(0x060d1f), nightHor: new THREE.Color(0x1c2a44),
+  sunHigh: new THREE.Color(0xfff1dc), sunLow: new THREE.Color(0xff8f3d),
+  ambDay: new THREE.Color(0xdfeaf5), ambNight: new THREE.Color(0x93a9cc),
+  hemiDay: new THREE.Color(0xbdd9f2), hemiNight: new THREE.Color(0x33455f)
 };
+const _sunDir = new THREE.Vector3();
+const _moonDir = new THREE.Vector3();
+const _colA = new THREE.Color();
+const _colB = new THREE.Color();
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const smooth01 = (a, b, v) => { const x = clamp01((v - a) / (b - a)); return x * x * (3 - 2 * x); };
+
+function applyTimeOfDay(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  // Sun arc: rises east (+X) at 6:00, highest at noon, sets west (-X) 18:00,
+  // tilted south (+Z) like a northern-hemisphere sky. Moon is opposite.
+  const ang = ((h - 6) / 12) * Math.PI;
+  _sunDir.set(Math.cos(ang), Math.sin(ang) * 0.85, 0.45).normalize();
+  _moonDir.copy(_sunDir).multiplyScalar(-1);
+  const sunY = _sunDir.y;
+  const daylight = smooth01(-0.08, 0.35, sunY);
+  const darkness = 1 - smooth01(-0.25, 0.05, sunY);
+  const dusk = Math.exp(-Math.pow(sunY / 0.20, 2)) * (1 - darkness * 0.4);
+
+  // Sky gradient: night -> day by daylight, pulled toward dusk colours
+  // when the sun is near the horizon.
+  _colA.copy(skyPalette.nightTop).lerp(skyPalette.dayTop, daylight).lerp(skyPalette.duskTop, dusk * 0.55);
+  skyMat.uniforms.topColor.value.copy(_colA);
+  _colB.copy(skyPalette.nightHor).lerp(skyPalette.dayHor, daylight).lerp(skyPalette.duskHor, dusk * 0.8);
+  skyMat.uniforms.horizonColor.value.copy(_colB);
+  scene.background.copy(_colB);
+  scene.fog.color.copy(_colB);
+  scene.fog.near = 70 + daylight * 20;
+  scene.fog.far = 260 + daylight * 80;
+
+  // Sun + moon discs, stars.
+  skyMat.uniforms.sunDir.value.copy(_sunDir);
+  skyMat.uniforms.moonDir.value.copy(_moonDir);
+  skyMat.uniforms.sunColor.value.copy(skyPalette.sunLow).lerp(skyPalette.sunHigh, smooth01(0.0, 0.45, sunY));
+  skyMat.uniforms.sunAmount.value = clamp01((sunY + 0.09) / 0.12);
+  skyMat.uniforms.moonAmount.value = darkness * smooth01(-0.02, 0.12, _moonDir.y);
+  skyMat.uniforms.starAmount.value = darkness;
+  skyMat.uniforms.duskAmount.value = dusk;
+
+  // Lighting follows the same elevation: warm low sun with long shadows,
+  // cool moonlight with its own shadows at night.
+  sunLight.position.copy(_sunDir).multiplyScalar(90);
+  sunLight.color.copy(skyMat.uniforms.sunColor.value);
+  sunLight.intensity = 2.7 * Math.pow(Math.max(sunY, 0), 0.6);
+  sunLight.castShadow = sunY > -0.03;
+  moonLight.position.copy(_moonDir).multiplyScalar(90);
+  moonLight.intensity = 0.55 * darkness * smooth01(0.0, 0.3, _moonDir.y);
+  moonLight.castShadow = sunY <= -0.03 && _moonDir.y > 0.05;
+  ambientLight.color.copy(skyPalette.ambNight).lerp(skyPalette.ambDay, daylight);
+  ambientLight.intensity = 0.16 + daylight * 0.24 + dusk * 0.05;
+  hemiLight.color.copy(skyPalette.hemiNight).lerp(skyPalette.hemiDay, daylight);
+  hemiLight.intensity = 0.18 + daylight * 0.42;
+  renderer.toneMappingExposure = 0.92 + daylight * 0.14 + dusk * 0.03;
+  scene.environmentIntensity = 0.12 + daylight * 0.35;
+
+  // Windows light up as daylight fades.
+  const windowGlow = (1 - daylight) * 0.85;
+  buildingMats.forEach((m) => { m.emissiveIntensity = windowGlow; });
+}
+
+// Smooth clock travel toward the chosen hour (always forward, like real time).
+let clockHour = timePresets.day;
+let clockFrom = clockHour;
+let clockDelta = 0;
+let clockT = 1;
+let clockDuration = 1;
+applyTimeOfDay(clockHour);
+
+function setTimeOfDay(name) {
+  const target = timePresets[name];
+  if (target === undefined) return;
+  clockFrom = clockHour;
+  clockDelta = ((target - clockHour) % 24 + 24) % 24;
+  clockT = 0;
+  clockDuration = Math.min(4.2, 1.6 + clockDelta * 0.22);
+  if (clockDelta === 0) clockT = 1;
+}
+
+function updateTimeOfDay(dt) {
+  skyMat.uniforms.timeSec.value += dt;
+  if (clockT >= 1) return;
+  clockT = Math.min(1, clockT + dt / clockDuration);
+  const e = clockT * clockT * clockT * (clockT * (clockT * 6 - 15) + 10); // smootherstep
+  clockHour = clockFrom + clockDelta * e;
+  applyTimeOfDay(clockHour);
+  if (clockT >= 1) clockHour = ((clockHour % 24) + 24) % 24;
+}
 
 document.querySelectorAll('#time-buttons .pill-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('#time-buttons .pill-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    const t = timePresets[btn.dataset.time];
-    if (t) {
-      scene.background.setHex(t.bg);
-      scene.fog.color.setHex(t.bg);
-      skyMat.uniforms.topColor.value.setHex(t.skyTop);
-      skyMat.uniforms.horizonColor.value.setHex(t.skyHor);
-      skyMat.uniforms.sunDir.value.set(...t.sunPos).normalize();
-      renderer.toneMappingExposure = t.exposure;
-      sunLight.color.setHex(t.sunColor);
-      sunLight.intensity = t.sunInt;
-      ambientLight.intensity = t.ambInt;
-      sunLight.position.set(...t.sunPos);
-      const isNight = btn.dataset.time === 'night';
-      buildingMats.forEach((m) => {
-        m.emissiveIntensity = isNight ? 0.85 : 0;
-      });
-    }
+    setTimeOfDay(btn.dataset.time);
   });
 });
 
@@ -1015,6 +1154,8 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+
+  updateTimeOfDay(dt);
 
   // Player Movement (WASD / Arrow Keys)
   const forwardInput = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
