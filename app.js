@@ -74,7 +74,7 @@ const camera = new THREE.PerspectiveCamera(
   0.5,
   600
 );
-camera.position.set(-48, 42, 58);
+camera.position.set(-54, 47, 66); // default overview: farther/higher, no giant close-up
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -93,7 +93,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.maxPolarAngle = Math.PI / 2.05;
-controls.minDistance = 1.2;
+controls.minDistance = 3.0; // keep orbit from collapsing into a giant-character close-up
 controls.maxDistance = 160;
 controls.target.set(0, 2, 0);
 
@@ -699,14 +699,14 @@ function createBuilding(x, z, w, d, h, colorHex) {
   roofUnit.position.set(w * 0.22, h + 0.26, -d * 0.18); roofUnit.castShadow = true;
   group.add(roofUnit);
   const signMat = signMats[idx % signMats.length];
-  const roofSign = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, 0.42, 0.07),
+  const roofSign = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.26, 0.06),
     [signMat, signMat, signMat, signMat, signMat, signMat]);
-  roofSign.position.set(0, h + 0.36, d / 2 - 0.2);
+  roofSign.position.set(0, h + 0.28, d / 2 - 0.2);
   group.add(roofSign);
   // tall vertical blade sign over the street
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.5, 0.38),
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.88, 0.26),
     bladeSignMats[(idx * 3 + 1) % bladeSignMats.length]);
-  blade.position.set(-w / 2 - 0.08, h * 0.62, d / 2 + 0.30);
+  blade.position.set(-w / 2 - 0.06, h * 0.58, d / 2 + 0.22);
   blade.castShadow = true;
   group.add(blade);
   group.position.set(x, 1.15, z);
@@ -767,7 +767,7 @@ buildingMats.push(lanternMat);
 for (let lz = 14; lz <= 31; lz += 3.4) {
   for (let i = 0; i <= 8; i++) {
     const t = i / 8;
-    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), lanternMat);
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), lanternMat);
     lantern.scale.y = 0.82;
     lantern.position.set(-14.2 + t * 4.4, 4.35 - Math.sin(t * Math.PI) * 0.35, lz);
     scene.add(lantern);
@@ -776,18 +776,48 @@ for (let lz = 14; lz <= 31; lz += 3.4) {
 const crowdMats = [0x1f2937, 0x111827, 0x7f1d2d, 0xe5e7eb, 0x334155, 0x9d174d].map(col =>
   new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
 const crowdSkin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.7 });
-for (let i = 0; i < 55; i++) {
-  const px = -14.0 + rand() * 4.0, pz = 12.5 + rand() * 19;
+// Human scale reference: player/NPCs are about 0.54-0.61 units tall while
+// 2-3 storey venues rise about 1.74-3.09 units above the road, so a
+// person is roughly one-third of a low venue and one-fifth of a tall one.
+const crowdHairMats = [0x1c1917, 0x3b2f2f, 0x6b4f35, 0x111827].map(col =>
+  new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 }));
+function createCrowdPerson(i) {
   const person = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.52, 0.13), crowdMats[i % crowdMats.length]);
-  body.position.y = 0.62;
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.38, 0.12), crowdMats[(i + 2) % crowdMats.length]);
-  legs.position.y = 0.19;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), crowdSkin);
-  head.position.y = 1.0;
-  person.add(body, legs, head);
-  person.position.set(px, 1.47, pz);
-  person.rotation.y = rand() * Math.PI * 2;
+  const shirt = crowdMats[i % crowdMats.length];
+  const trousers = crowdMats[(i + 2) % crowdMats.length];
+  for (const sx of [-0.038, 0.038]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.25, 8), trousers);
+    leg.position.set(sx, 0.125, 0); leg.castShadow = true; person.add(leg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.025, 0.10), crowdHairMats[0]);
+    shoe.position.set(sx, 0.013, 0.018); person.add(shoe);
+  }
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.21, 10), shirt);
+  torso.scale.z = 0.62; torso.position.y = 0.355; torso.castShadow = true; person.add(torso);
+  for (const sx of [-0.105, 0.105]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.024, 0.22, 8), shirt);
+    arm.position.set(sx, 0.35, 0); arm.rotation.z = sx < 0 ? 0.10 : -0.10;
+    arm.castShadow = true; person.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 6), crowdSkin);
+    hand.position.set(sx * 1.10, 0.235, 0); person.add(hand);
+  }
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.045, 8), crowdSkin);
+  neck.position.y = 0.478; person.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10), crowdSkin);
+  head.scale.y = 1.12; head.position.y = 0.535; head.castShadow = true; person.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.054, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    crowdHairMats[i % crowdHairMats.length]);
+  hair.scale.y = 1.05; hair.position.y = 0.543; person.add(hair);
+  person.scale.setScalar(0.90 + (i % 5) * 0.025); // 0.54-0.60 incl. hair, still human scale
+  return person;
+}
+for (let i = 0; i < 42; i++) {
+  // Keep both venue-front bands populated and the middle 2.6 units clear
+  // for walking; nobody stands in the player's central path.
+  const px = i % 2 === 0 ? -14.02 + rand() * 0.58 : -10.56 + rand() * 0.58;
+  const pz = 12.7 + rand() * 18.6;
+  const person = createCrowdPerson(i);
+  person.position.set(px, 1.515, pz);
+  person.rotation.y = (i % 2 === 0 ? Math.PI / 2 : -Math.PI / 2) + (rand() - 0.5) * 0.9;
   scene.add(person);
 }
 
@@ -1317,11 +1347,11 @@ scene.add(trunks, crowns);
     const riderCols = [0x334155, 0x9d174d, 0xe5e7eb, 0x14532d];
     for (let rI = 0; rI < 4; rI++) {
       const sx = rI % 2 ? 0.30 : -0.30, pz = -1.15 + Math.floor(rI / 2) * 0.85 + i * 0.08;
-      const torso = vBox(bus, 0.20, 0.38, 0.14, new THREE.MeshStandardMaterial({ color: riderCols[(rI + i) % 4], roughness: 0.85 }), sx, 0.84, pz);
+      const torso = vBox(bus, 0.15, 0.24, 0.11, new THREE.MeshStandardMaterial({ color: riderCols[(rI + i) % 4], roughness: 0.85 }), sx, 0.76, pz);
       torso.castShadow = true;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), crowdSkin);
-      head.position.set(sx, 1.13, pz); head.castShadow = true; bus.add(head);
-      vBox(bus, 0.17, 0.10, 0.34, vehicleBlackMat, sx, 0.60, pz + (sx > 0 ? -0.05 : 0.05)); // legs
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), crowdSkin);
+      head.position.set(sx, 0.945, pz); head.castShadow = true; bus.add(head);
+      vBox(bus, 0.13, 0.07, 0.26, vehicleBlackMat, sx, 0.60, pz + (sx > 0 ? -0.05 : 0.05)); // legs
     }
     // Rear step, tail lights, mudflaps, plate
     vBox(bus, 0.72, 0.05, 0.24, vehicleBlackMat, 0, 0.24, -1.62);
@@ -1522,42 +1552,49 @@ const shirtMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.
 const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
 const capMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
 
-const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 0.4), shirtMat);
-torso.position.y = 1.15;
+// Direct human-scale proportions (no 0.28 shrink of a blocky giant):
+// total height about 0.61, head diameter 0.104, shoulder width 0.19.
+const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.094, 0.22, 12), shirtMat);
+torso.scale.z = 0.62;
+torso.position.y = 0.365;
 torso.castShadow = true;
 
-const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMat);
-head.position.y = 1.85;
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 12), skinMat);
+head.scale.y = 1.12;
+head.position.y = 0.545;
 head.castShadow = true;
 
-const cap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.54), capMat);
-cap.position.set(0, 2.12, 0.04);
+const cap = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), capMat);
+cap.position.y = 0.555;
+const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.012, 0.07), capMat);
+capBrim.position.set(0, 0.568, 0.065);
 
-const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), pantsMat);
-leftLeg.position.set(-0.16, 0.35, 0);
+const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.034, 0.25, 10), pantsMat);
+leftLeg.position.set(-0.04, 0.125, 0);
 leftLeg.castShadow = true;
 
-const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), pantsMat);
-rightLeg.position.set(0.16, 0.35, 0);
+const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.034, 0.25, 10), pantsMat);
+rightLeg.position.set(0.04, 0.125, 0);
 rightLeg.castShadow = true;
 
-const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.22), skinMat);
-leftArm.position.set(-0.46, 1.15, 0);
+const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.23, 10), shirtMat);
+leftArm.position.set(-0.112, 0.36, 0);
+leftArm.rotation.z = 0.08;
 leftArm.castShadow = true;
 
-const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.22), skinMat);
-rightArm.position.set(0.46, 1.15, 0);
+const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.23, 10), shirtMat);
+rightArm.position.set(0.112, 0.36, 0);
+rightArm.rotation.z = -0.08;
 rightArm.castShadow = true;
 
 const ring = new THREE.Mesh(
-  new THREE.RingGeometry(0.7, 0.95, 24),
-  new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+  new THREE.RingGeometry(0.16, 0.205, 32),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
 );
 ring.rotation.x = -Math.PI / 2;
-ring.position.y = 0.05;
+ring.position.y = 0.012;
 
-player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm, ring);
-player.scale.set(0.28, 0.28, 0.28);
+player.add(torso, head, cap, capBrim, leftLeg, rightLeg, leftArm, rightArm, ring);
 player.position.set(-12, 1.515, 15);
 scene.add(player);
 
@@ -1571,8 +1608,8 @@ walkModeBtn.addEventListener('click', () => {
   walkMode = !walkMode;
   walkModeBtn.classList.toggle('active', walkMode);
   if (walkMode) {
-    targetCamPos = new THREE.Vector3(player.position.x - 1.8, player.position.y + 1.0, player.position.z + 1.8);
-    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 0.4, 0));
+    targetCamPos = new THREE.Vector3(player.position.x - 2.7, player.position.y + 1.75, player.position.z + 3.7);
+    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 0.32, 0));
   }
 });
 
@@ -1627,12 +1664,12 @@ function animate() {
       const backX = -Math.sin(player.rotation.y);
       const backZ = -Math.cos(player.rotation.y);
       const desiredCam = new THREE.Vector3(
-        player.position.x + backX * 1.8,
-        player.position.y + 1.0,
-        player.position.z + backZ * 1.8
+        player.position.x + backX * 4.4,
+        player.position.y + 1.75,
+        player.position.z + backZ * 4.4
       );
       camera.position.lerp(desiredCam, 0.08);
-      controls.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 0.4, player.position.z), 0.15);
+      controls.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 0.32, player.position.z), 0.15);
     }
 
     // Face movement direction
@@ -1640,7 +1677,7 @@ function animate() {
     player.rotation.y = targetAngle;
 
     // Walking limb swing
-    const swing = Math.sin(t * 12) * 0.55;
+    const swing = Math.sin(t * 12) * 0.38;
     leftLeg.rotation.x = swing;
     rightLeg.rotation.x = -swing;
     leftArm.rotation.x = -swing * 0.8;
