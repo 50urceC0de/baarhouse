@@ -254,3 +254,23 @@ html, body {
     display: none;
   }
 }
+
+/* Mobile/portrait: compact HUD so scene, sky and walk space stay visible */
+@media (max-width: 680px) {
+  .hud-card { padding: 8px 10px; border-radius: 10px; }
+  .header-card { top: 8px; left: 8px; max-width: 46vw; }
+  .header-card h1 { font-size: 15px; }
+  .header-card .subtitle, .header-card .badge { display: none; }
+  .controls-card {
+    top: 8px; right: 8px; bottom: auto; left: auto;
+    flex-direction: row; gap: 6px; max-width: 52vw;
+  }
+  .controls-card .label { display: none; }
+  .control-group { gap: 0; }
+  .pill-btn { padding: 5px 7px; font-size: 11px; }
+  .info-card { top: 64px; left: 8px; right: 8px; width: auto; max-height: 34vh; overflow-y: auto; }
+  .hint-bar {
+    display: block; bottom: 8px; font-size: 10px; max-width: 94vw;
+    white-space: normal; text-align: center;
+  }
+}

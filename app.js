@@ -20,7 +20,7 @@ const skyMat = new THREE.ShaderMaterial({
     sunAmount: { value: 1.0 },
     moonDir: { value: new THREE.Vector3(-0.3, -0.76, -0.42).normalize() },
     moonAmount: { value: 0.0 },
-    starAmount: { value: 0.0 },
+    starAmount: { value: 0.0 }, cloudAmount: { value: 1.0 },
     duskAmount: { value: 0.0 },
     timeSec: { value: 0.0 }
   },
@@ -29,7 +29,7 @@ const skyMat = new THREE.ShaderMaterial({
     uniform vec3 topColor; uniform vec3 horizonColor;
     uniform vec3 sunDir; uniform vec3 sunColor; uniform float sunAmount;
     uniform vec3 moonDir; uniform float moonAmount;
-    uniform float starAmount; uniform float duskAmount; uniform float timeSec;
+    uniform float starAmount; uniform float duskAmount; uniform float timeSec; uniform float cloudAmount;
     float hash13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
     void main(){
       vec3 dir = normalize(vDir);
@@ -38,20 +38,28 @@ const skyMat = new THREE.ShaderMaterial({
       // Warm band around the sun azimuth at dawn/dusk.
       float sunAz = max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(sunDir.x, 0.0, sunDir.z))), 0.0);
       col += vec3(1.0, 0.45, 0.16) * pow(sunAz, 3.0) * (1.0 - h) * duskAmount * 0.45;
+      // Soft daytime clouds (cheap layered bands, drift slowly).
+      if (cloudAmount > 0.01 && dir.y > 0.03) {
+        vec2 cuv = dir.xz / (dir.y + 0.35);
+        float cl = sin(cuv.x * 2.1 + timeSec * 0.008) * sin(cuv.y * 3.0 - timeSec * 0.005)
+                 + 0.6 * sin(cuv.x * 5.3 - cuv.y * 4.1 + 1.7);
+        float cloud = smoothstep(0.55, 1.25, cl) * smoothstep(0.03, 0.22, dir.y) * (1.0 - smoothstep(0.65, 0.95, dir.y));
+        col = mix(col, vec3(1.0, 0.99, 0.97), cloud * 0.55 * cloudAmount);
+      }
       // Stars fade in with darkness, only above the horizon glow.
       if (starAmount > 0.001 && dir.y > 0.02) {
-        vec3 cell = floor(dir * 160.0);
-        float star = step(0.9975, hash13(cell));
+        vec3 cell = floor(dir * 110.0);
+        float star = step(0.9945, hash13(cell));
         float twinkle = 0.75 + 0.25 * sin(timeSec * 2.0 + hash13(cell + 7.0) * 40.0);
         col += vec3(0.9, 0.95, 1.0) * star * twinkle * starAmount * smoothstep(0.02, 0.25, dir.y);
       }
       // Moon: pale disc opposite the sun, with a phase shadow and faint maria.
       float m = dot(dir, moonDir);
-      float moonDisc = smoothstep(0.99895, 0.99935, m);
+      float moonDisc = smoothstep(0.99720, 0.99790, m);
       if (moonDisc > 0.0 && moonAmount > 0.001) {
         vec3 tangent = normalize(cross(moonDir, vec3(0.0, 1.0, 0.0)));
-        vec3 shadowDir = normalize(moonDir + tangent * 0.030 + vec3(0.0, 0.010, 0.0));
-        float phaseShadow = smoothstep(0.99895, 0.99935, dot(dir, shadowDir));
+        vec3 shadowDir = normalize(moonDir + tangent * 0.052 + vec3(0.0, 0.010, 0.0));
+        float phaseShadow = smoothstep(0.99720, 0.99790, dot(dir, shadowDir));
         float maria = 0.88 + 0.12 * sin(dir.x * 160.0) * sin(dir.y * 130.0 + 1.7) * sin(dir.z * 150.0);
         vec3 moonCol = vec3(0.92, 0.95, 1.0) * maria * (1.0 - phaseShadow * 0.85);
         col = mix(col, moonCol, moonDisc * moonAmount);
@@ -82,12 +90,12 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.88;
+renderer.toneMappingExposure = 1.12;
 container.appendChild(renderer.domElement);
 
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.22;
+scene.environmentIntensity = 0.42;
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -98,7 +106,7 @@ controls.maxDistance = 160;
 controls.target.set(0, 2, 0);
 
 // --- Lighting ---
-const ambientLight = new THREE.AmbientLight(0xdfeaf5, 0.38);
+const ambientLight = new THREE.AmbientLight(0xdfeaf5, 0.72);
 scene.add(ambientLight);
 
 const sunLight = new THREE.DirectionalLight(0xfff1dc, 2.6);
@@ -117,7 +125,7 @@ sunLight.shadow.camera.top = d;
 sunLight.shadow.camera.bottom = -d;
 scene.add(sunLight);
 
-const hemiLight = new THREE.HemisphereLight(0xbdd9f2, 0x8a7f6a, 0.55);
+const hemiLight = new THREE.HemisphereLight(0xbdd9f2, 0x9a8f76, 0.95);
 scene.add(hemiLight);
 
 // Moonlight takes over at night, from the moon's position opposite the sun.
@@ -161,14 +169,14 @@ function stain(ctx,w,h,rng){
 // no balconies, no white walls.
 const CLUB_STYLES=[
   // [name, base, ledA, ledB, neon, pattern]
-  ['CLUB X','#101014','#ffd23f','#b8860b','#ff4dd8','gold'],
-  ['NEON','#0c0c12','#ff2a3c','#7a0d18','#ffffff','chevron'],
-  ['LIVE MUSIC','#0d1016','#22d3ee','#0e7490','#ff4dd8','grid'],
-  ['DISCO','#120d18','#a855f7','#5b21b6','#22d3ee','grid'],
-  ['BAR','#0e120c','#4ade80','#166534','#ffd23f','gold'],
-  ['KARAOKE','#140f0a','#fb923c','#9a3412','#ff2a3c','chevron'],
-  ['SEAFOOD','#0a1218','#38bdf8','#075985','#ffd23f','grid'],
-  ['HOTEL','#120c10','#f472b6','#9d174d','#ffffff','gold']
+  ['CLUB X','#2a2a33','#ffd23f','#b8860b','#ff4dd8','gold'],
+  ['NEON','#26262e','#ff2a3c','#7a0d18','#ffffff','chevron'],
+  ['LIVE MUSIC','#26303c','#22d3ee','#0e7490','#ff4dd8','grid'],
+  ['DISCO','#33263f','#a855f7','#5b21b6','#22d3ee','grid'],
+  ['BAR','#263326','#4ade80','#166534','#ffd23f','gold'],
+  ['KARAOKE','#3a2a1c','#fb923c','#9a3412','#ff2a3c','chevron'],
+  ['SEAFOOD','#22384a','#38bdf8','#075985','#ffd23f','grid'],
+  ['HOTEL','#3a2630','#f472b6','#9d174d','#ffffff','gold']
 ];
 function createClubFacadeVariant(seed,style){
   const rng=mulberry(seed);
@@ -195,7 +203,7 @@ function createClubFacadeVariant(seed,style){
     ctx.globalAlpha=1;ectx.globalAlpha=1;
   }else if(pattern==='chevron'){
     // black panel, glowing chevrons >>> and diagonal slashes
-    ctx.fillStyle='#0a0a0e';ctx.fillRect(0,0,512,panelH);
+    ctx.fillStyle='#23232b';ctx.fillRect(0,0,512,panelH);
     for(let i=0;i<3;i++){
       const x=70+i*150;
       for(const g of [ctx,ectx]){
@@ -270,7 +278,7 @@ const facadeVariants=CLUB_STYLES.map((st,i)=>createClubFacadeVariant(3000+i*1047
 
 function createRoofTexture(){
   const rng=mulberry(777);const c=document.createElement('canvas');c.width=c.height=256;
-  const ctx=c.getContext('2d');ctx.fillStyle='#5d4a3e';ctx.fillRect(0,0,256,256);
+  const ctx=c.getContext('2d');ctx.fillStyle='#8a7a68';ctx.fillRect(0,0,256,256);
   noiseOver(ctx,256,256,rng,7000,0.26);noiseOver(ctx,256,256,rng,1200,0.06,false);
   for(let i=0;i<18;i++){ctx.fillStyle='rgba(60,58,52,0.16)';
     ctx.beginPath();ctx.arc(rng()*256,rng()*256,10+rng()*38,0,7);ctx.fill();}
@@ -287,11 +295,11 @@ function createRoadTexture() {
   c.width = 256;
   c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#2c2833';
+  ctx.fillStyle = '#575260';
   ctx.fillRect(0, 0, 256, 512);
   const rrng = mulberry(4242);
   for (let i = 0; i < 22; i++) { // repair patches / oil stains
-    ctx.fillStyle = `rgba(18,20,24,${0.10 + rrng() * 0.18})`;
+    ctx.fillStyle = `rgba(30,30,36,${0.05 + rrng() * 0.09})`;
     ctx.beginPath(); ctx.ellipse(rrng()*256, rrng()*512, 18+rrng()*46, 10+rrng()*30, rrng()*3, 0, 7); ctx.fill();
   }
   ctx.strokeStyle = 'rgba(15,16,18,0.5)'; ctx.lineWidth = 1.4;
@@ -303,7 +311,7 @@ function createRoadTexture() {
 
   // Asphalt grain noise
   for (let i = 0; i < 3500; i++) {
-    const v = 42 + Math.floor(Math.random() * 34);
+    const v = 78 + Math.floor(Math.random() * 42);
     ctx.fillStyle = `rgb(${v},${v + 5},${v + 12})`;
     ctx.fillRect(Math.random() * 256, Math.random() * 512, 2, 2);
   }
@@ -316,10 +324,14 @@ function createRoadTexture() {
     ctx.beginPath(); ctx.moveTo(x, r * 32); ctx.lineTo(x, r * 32 + 32); ctx.stroke();
   }
   const sheen = ctx.createLinearGradient(0, 0, 256, 0);
-  sheen.addColorStop(0, 'rgba(255,45,120,0.10)');
+  sheen.addColorStop(0, 'rgba(255,45,120,0.04)');
   sheen.addColorStop(0.5, 'rgba(90,80,200,0.06)');
-  sheen.addColorStop(1, 'rgba(255,190,40,0.10)');
+  sheen.addColorStop(1, 'rgba(255,190,40,0.04)');
   ctx.fillStyle = sheen; ctx.fillRect(0, 0, 256, 512);
+  // Edge lines + worn centre dashes so streets read from the air.
+  ctx.fillStyle = 'rgba(245,240,220,0.75)';
+  ctx.fillRect(8, 0, 5, 512); ctx.fillRect(243, 0, 5, 512);
+  for (let y = 10; y < 512; y += 72) ctx.fillRect(124, y, 8, 38);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 14);
@@ -365,7 +377,7 @@ function createGroundTexture() {
     ctx.fillStyle = cols[i % cols.length];
     ctx.beginPath(); ctx.ellipse(rng()*512, rng()*512, 24+rng()*80, 16+rng()*50, rng()*3, 0, 7); ctx.fill();
   }
-  noiseOver(ctx, 512, 512, rng, 14000, 0.13);
+  noiseOver(ctx, 512, 512, rng, 9000, 0.07);
   noiseOver(ctx, 512, 512, rng, 7000, 0.10, false);
   ctx.strokeStyle = 'rgba(90,84,72,0.35)'; ctx.lineWidth = 2;
   for (let i = 0; i <= 512; i += 128) {
@@ -389,7 +401,7 @@ groundTexture.anisotropy = maxAniso;
 const oceanGeo = new THREE.PlaneGeometry(1200, 1200, 64, 64);
 oceanGeo.rotateX(-Math.PI / 2);
 const oceanMat = new THREE.MeshStandardMaterial({
-  color: 0x1b6f8e,
+  color: 0x2a8fb0,
   roughness: 0.12,
   metalness: 0.35,
   normalMap: waterNormalTex,
@@ -646,16 +658,16 @@ function createSideTexture(baseHex, seed) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = maxAniso; return t;
 }
-const SIDE_HEX = ['#d98a56','#5fae8f','#cf6a8a','#d9a441','#5b8fc0','#c06a42','#4fa8a0','#c4789e'];
+const SIDE_HEX = ['#c98a62','#7fae96','#c28496','#c9a35e','#7d9fbc','#b87a58','#79a89f','#b98aa2'];
 const sideMats = SIDE_HEX.map((hex, i) =>
   new THREE.MeshStandardMaterial({ map: createSideTexture(hex, 7000 + i * 331), roughness: 0.9 }));
-const roofMats = [0xb85c38, 0x3f8e84, 0xc98a3a, 0x5b7fa6, 0xa84a5e, 0x7a9a4a].map(col =>
+const roofMats = [0x8a6a58, 0x6f7f7a, 0x9a7f5c, 0x6f7f8e, 0x8a6a6e, 0x7d8563].map(col =>
   new THREE.MeshStandardMaterial({ color: col, map: roofTexture, roughness: 0.95 }));
 const colliders = []; // {minX,maxX,minZ,maxZ} solid footprints
 function createBuilding(x, z, w, d, h, colorHex) {
   const idx = buildingIndex++;
   const variant = facadeVariants[idx % facadeVariants.length];
-  h = 2.1 + (idx % 4) * 0.45; // 2-3 storeys only, like the short
+  h = idx % 17 === 8 ? 4.1 : 1.9 + (idx % 5) * 0.36; // varied 2-3 storeys, rare taller hotel breaks the toy grid
   const group = new THREE.Group();
   const sideMat = sideMats[idx % sideMats.length];
   const roofSideMat = roofMats[idx % roofMats.length];
@@ -667,7 +679,7 @@ function createBuilding(x, z, w, d, h, colorHex) {
   // LED facade panels, front and back
   const panelMat = new THREE.MeshStandardMaterial({
     map: variant.map, emissive: 0xffffff, emissiveMap: variant.emissiveMap,
-    emissiveIntensity: 0.35, roughness: 0.5, metalness: 0.1
+    emissiveIntensity: 0.08, roughness: 0.5, metalness: 0.1
   });
   buildingMats.push(panelMat);
   for (const side of [1, -1]) {
@@ -693,7 +705,7 @@ function createBuilding(x, z, w, d, h, colorHex) {
   roof.position.y = h + 0.06; roof.castShadow = true; roof.receiveShadow = true;
   group.add(roof);
   const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.09, d + 0.22),
-    finMats[idx % finMats.length]);
+    roofSideMat); // muted parapet: neon here made roofs glow all night
   parapet.position.y = h + 0.15; group.add(parapet);
   const roofUnit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.4), roofUnitMat);
   roofUnit.position.set(w * 0.22, h + 0.26, -d * 0.18); roofUnit.castShadow = true;
@@ -706,7 +718,7 @@ function createBuilding(x, z, w, d, h, colorHex) {
   // tall vertical blade sign over the street
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.88, 0.26),
     bladeSignMats[(idx * 3 + 1) % bladeSignMats.length]);
-  blade.position.set(-w / 2 - 0.06, h * 0.58, d / 2 + 0.22);
+  blade.position.set(-w / 2 + 0.10, h * 0.58, d / 2 + 0.10); // attached to facade, never floating
   blade.castShadow = true;
   group.add(blade);
   group.position.set(x, 1.15, z);
@@ -821,6 +833,37 @@ for (let i = 0; i < 42; i++) {
   scene.add(person);
 }
 
+
+// Planters + street lamps: greenery setback and real night lighting pools.
+const streetLampLights = [];
+const lampHeadMat = new THREE.MeshStandardMaterial({ color: 0xfff2cc, emissive: 0xffd98a, emissiveIntensity: 0.15, roughness: 0.4 });
+buildingMats.push(lampHeadMat);
+{
+  const planterMat = new THREE.MeshStandardMaterial({ color: 0x7a5a42, roughness: 0.9 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3e7d46, roughness: 0.95, flatShading: true });
+  const poleMat2 = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.6, metalness: 0.5 });
+  for (let z = 13.5; z <= 31; z += 3.5) for (const px of [-14.55, -9.45]) {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.9), planterMat);
+    box.position.set(px, 1.62, z); box.castShadow = true; scene.add(box);
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.30, 1), leafMat);
+    bush.scale.set(0.8, 0.65, 1.5); bush.position.set(px, 1.92, z); bush.castShadow = true; scene.add(bush);
+    colliders.push({ minX: px - 0.22, maxX: px + 0.22, minZ: z - 0.46, maxZ: z + 0.46 });
+  }
+  let lampI = 0;
+  for (let z = -42; z <= 30; z += 8) for (const px of [-14.35, -9.65]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.5, 8), poleMat2);
+    pole.position.set(px, 2.75, z); pole.castShadow = true; scene.add(pole);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.05), poleMat2);
+    arm.position.set(px + (px < -12 ? 0.26 : -0.26), 3.98, z); scene.add(arm);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), lampHeadMat);
+    head.position.set(px + (px < -12 ? 0.52 : -0.52), 3.92, z); scene.add(head);
+    if (lampI++ % 3 === 0) {
+      const pl = new THREE.PointLight(0xffd9a0, 0, 9, 1.6);
+      pl.position.copy(head.position); scene.add(pl); streetLampLights.push(pl);
+    }
+    colliders.push({ minX: px - 0.08, maxX: px + 0.08, minZ: z - 0.08, maxZ: z + 0.08 });
+  }
+}
 
 // --- Real vehicle materials/helpers (Pattaya traffic) ---
 const vehicleGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x10202e, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.8, transparent: true, opacity: 0.88 });
@@ -1077,6 +1120,12 @@ const signMesh = new THREE.Mesh(
 signMesh.position.set(-16.5, 6.2, 34);
 signMesh.rotation.y = -0.35;
 scene.add(signMesh);
+for (const sx of [-3.6, 3.6]) {
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.4, 8),
+    new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 0.9 }));
+  post.position.set(-16.5 + sx * Math.cos(-0.35), 4.4, 34 - sx * Math.sin(-0.35));
+  scene.add(post);
+}
 
 // 2. Sanctuary of Truth stylized spire
 const templeBase = new THREE.Mesh(
@@ -1170,7 +1219,7 @@ for (let i = 0; i < 8; i++) {
   const onBeachRd = i % 2 === 0;
   const x = onBeachRd ? -12 : -3;
   const z = -42 + i * 10;
-  car.position.set(x, 1.5, z);
+  car.scale.setScalar(0.88); car.position.set(x, 1.5, z);
   if (!onBeachRd) car.rotation.y = Math.PI;
   scene.add(car);
   cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3), wheels });
@@ -1265,8 +1314,8 @@ scene.add(trunks, crowns);
   const bikeCols = [0xc1272d, 0x14477d, 0x22262b, 0xe8e8e8, 0x0f8a6d, 0xe4572e, 0x7c3aed, 0xf2b705];
   const helmetCols = [0xf43f5e, 0x2563eb, 0xfacc15, 0x111827];
   let bikeI = 0;
-  for (const bx of [-10.9, -4.2, -1.8, 8.9]) {
-    for (let z = -44; z <= 18; z += 2.3) {
+  for (const bx of [-10.02, -4.88, -1.12, 8.12]) {
+    for (let z = -44; z <= 8; z += 3.4) {
       if ((bikeI * 29) % 7 === 0) { bikeI++; continue; }
       const bike = new THREE.Group();
       const paint = vehiclePaint(bikeCols[bikeI % bikeCols.length], 0.35);
@@ -1299,7 +1348,7 @@ scene.add(trunks, crowns);
         helmet.position.set(0, 0.70, -0.30); helmet.castShadow = true; bike.add(helmet);
         vBox(bike, 0.16, 0.035, 0.03, vehicleGlassMat, 0, 0.72, -0.20);
       }
-      bike.position.set(bx + ((bikeI * 13) % 5 - 2) * 0.07, 1.46, z);
+      bike.scale.setScalar(0.70); bike.position.set(bx + ((bikeI * 13) % 5 - 2) * 0.05, 1.46, z);
       bike.rotation.y = ((bikeI * 17) % 10 - 5) * 0.05;
       bike.rotation.z = 0.055; // parked lean on the stand
       scene.add(bike);
@@ -1360,7 +1409,7 @@ scene.add(trunks, crowns);
     for (const sx of [-0.40, 0.40]) vBox(bus, 0.20, 0.24, 0.03, vehicleBlackMat, sx, 0.16, -1.18);
     const wheels = addWheels(bus, 0.42, 0.19, 1.12, -0.98, 0.19, 0.13);
     const onBeach = i % 2 === 0;
-    bus.position.set(onBeach ? -11.6 : -3.4, 1.5, -38 + i * 19);
+    bus.scale.setScalar(0.90); bus.position.set(onBeach ? -11.6 : -3.4, 1.5, -38 + i * 15);
     if (!onBeach) bus.rotation.y = Math.PI;
     scene.add(bus);
     cars.push({ mesh: bus, dir: onBeach ? 1 : -1, speed: 3.2 + i * 0.4, wheels });
@@ -1434,7 +1483,7 @@ document.querySelectorAll('#view-buttons .pill-btn').forEach((btn) => {
 // elevation, so all of it stays in sync during the transition.
 const timePresets = { day: 10.5, sunset: 17.75, night: 22.5 };
 const skyPalette = {
-  dayTop: new THREE.Color(0x3d7dc4), dayHor: new THREE.Color(0xd9e9f2),
+  dayTop: new THREE.Color(0x2e6cb5), dayHor: new THREE.Color(0xcfe6f5),
   duskTop: new THREE.Color(0x46589e), duskHor: new THREE.Color(0xf6a45c),
   nightTop: new THREE.Color(0x050818), nightHor: new THREE.Color(0x1a1440),
   sunHigh: new THREE.Color(0xfff1dc), sunLow: new THREE.Color(0xff8f3d),
@@ -1479,25 +1528,28 @@ function applyTimeOfDay(hour) {
   skyMat.uniforms.moonAmount.value = darkness * smooth01(-0.02, 0.12, _moonDir.y);
   skyMat.uniforms.starAmount.value = darkness;
   skyMat.uniforms.duskAmount.value = dusk;
+  skyMat.uniforms.cloudAmount.value = daylight;
+  streetLampLights.forEach((pl) => { pl.intensity = darkness * 14; });
+  oceanMat.color.setHex(0x0d2f4a).lerp(new THREE.Color(0x2a8fb0), daylight);
 
   // Lighting follows the same elevation: warm low sun with long shadows,
   // cool moonlight with its own shadows at night.
   sunLight.position.copy(_sunDir).multiplyScalar(90);
   sunLight.color.copy(skyMat.uniforms.sunColor.value);
-  sunLight.intensity = 2.7 * Math.pow(Math.max(sunY, 0), 0.6);
+  sunLight.intensity = 3.4 * Math.pow(Math.max(sunY, 0), 0.55);
   sunLight.castShadow = sunY > -0.03;
   moonLight.position.copy(_moonDir).multiplyScalar(90);
-  moonLight.intensity = 0.55 * darkness * smooth01(0.0, 0.3, _moonDir.y);
+  moonLight.intensity = 0.85 * darkness * smooth01(0.0, 0.3, _moonDir.y);
   moonLight.castShadow = sunY <= -0.03 && _moonDir.y > 0.05;
   ambientLight.color.copy(skyPalette.ambNight).lerp(skyPalette.ambDay, daylight);
-  ambientLight.intensity = 0.12 + daylight * 0.16 + dusk * 0.04;
+  ambientLight.intensity = 0.30 + daylight * 0.48 + dusk * 0.06;
   hemiLight.color.copy(skyPalette.hemiNight).lerp(skyPalette.hemiDay, daylight);
-  hemiLight.intensity = 0.14 + daylight * 0.28;
-  renderer.toneMappingExposure = 0.80 + daylight * 0.10 + dusk * 0.02;
-  scene.environmentIntensity = 0.06 + daylight * 0.18;
+  hemiLight.intensity = 0.32 + daylight * 0.68;
+  renderer.toneMappingExposure = 0.98 + daylight * 0.22 + dusk * 0.04;
+  scene.environmentIntensity = 0.16 + daylight * 0.34;
 
   // Windows light up as daylight fades.
-  const windowGlow = 0.30 + (1 - daylight) * 1.15; // LED facades glow day and night, strongest after dark like the short
+  const windowGlow = 0.07 + (1 - daylight) * 1.05; // facades readable by day, neon by night; roofs have no emissive // LED facades glow day and night, strongest after dark like the short
   buildingMats.forEach((m) => { m.emissiveIntensity = windowGlow; });
   vehicleLightMats.forEach((m) => { m.emissiveIntensity = 0.30 + (1 - daylight) * 2.1; });
 }
@@ -1516,7 +1568,7 @@ function setTimeOfDay(name) {
   clockFrom = clockHour;
   clockDelta = ((target - clockHour) % 24 + 24) % 24;
   clockT = 0;
-  clockDuration = Math.min(4.2, 1.6 + clockDelta * 0.22);
+  clockDuration = Math.min(1.8, 0.85 + clockDelta * 0.075); // snappy: click reads immediately
   if (clockDelta === 0) clockT = 1;
 }
 
@@ -1569,23 +1621,28 @@ cap.position.y = 0.555;
 const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.012, 0.07), capMat);
 capBrim.position.set(0, 0.568, 0.065);
 
-const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.034, 0.25, 10), pantsMat);
-leftLeg.position.set(-0.04, 0.125, 0);
-leftLeg.castShadow = true;
-
-const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.034, 0.25, 10), pantsMat);
-rightLeg.position.set(0.04, 0.125, 0);
-rightLeg.castShadow = true;
-
-const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.23, 10), shirtMat);
-leftArm.position.set(-0.112, 0.36, 0);
-leftArm.rotation.z = 0.08;
-leftArm.castShadow = true;
-
-const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.23, 10), shirtMat);
-rightArm.position.set(0.112, 0.36, 0);
-rightArm.rotation.z = -0.08;
-rightArm.castShadow = true;
+// Limbs pivot at hip/shoulder so the walk cycle actually swings.
+function makeLimb(r1, r2, len, mat, endMat, endSize) {
+  const pivot = new THREE.Group();
+  const limb = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 10), mat);
+  limb.position.y = -len / 2; limb.castShadow = true; pivot.add(limb);
+  const end = new THREE.Mesh(new THREE.BoxGeometry(...endSize), endMat);
+  end.position.set(0, -len - 0.012, endSize[2] * 0.22); end.castShadow = true; pivot.add(end);
+  return pivot;
+}
+const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+const leftLeg = makeLimb(0.030, 0.026, 0.235, pantsMat, shoeMat, [0.055, 0.028, 0.105]);
+leftLeg.position.set(-0.042, 0.255, 0);
+const rightLeg = makeLimb(0.030, 0.026, 0.235, pantsMat, shoeMat, [0.055, 0.028, 0.105]);
+rightLeg.position.set(0.042, 0.255, 0);
+const leftArm = makeLimb(0.024, 0.020, 0.215, shirtMat, skinMat, [0.038, 0.045, 0.038]);
+leftArm.position.set(-0.112, 0.455, 0); leftArm.rotation.z = 0.10;
+const rightArm = makeLimb(0.024, 0.020, 0.215, shirtMat, skinMat, [0.038, 0.045, 0.038]);
+rightArm.position.set(0.112, 0.455, 0); rightArm.rotation.z = -0.10;
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.05, 10), skinMat);
+neck.position.y = 0.492;
+const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.098, 0.09, 12), pantsMat);
+shorts.scale.z = 0.62; shorts.position.y = 0.272;
 
 const ring = new THREE.Mesh(
   new THREE.RingGeometry(0.16, 0.205, 32),
@@ -1594,7 +1651,7 @@ const ring = new THREE.Mesh(
 ring.rotation.x = -Math.PI / 2;
 ring.position.y = 0.012;
 
-player.add(torso, head, cap, capBrim, leftLeg, rightLeg, leftArm, rightArm, ring);
+player.add(torso, head, cap, capBrim, leftLeg, rightLeg, leftArm, rightArm, neck, shorts, ring);
 player.position.set(-12, 1.515, 15);
 scene.add(player);
 
@@ -1604,17 +1661,23 @@ let walkMode = false;
 let playerVelY = 0;
 const walkModeBtn = document.getElementById('walk-mode-btn');
 
-walkModeBtn.addEventListener('click', () => {
-  walkMode = !walkMode;
+function setWalkMode(on) {
+  walkMode = on;
   walkModeBtn.classList.toggle('active', walkMode);
+  walkModeBtn.textContent = walkMode ? 'Exit Walk Mode (Esc)' : 'Walk Mode (WASD)';
   if (walkMode) {
     targetCamPos = new THREE.Vector3(player.position.x - 2.7, player.position.y + 1.75, player.position.z + 3.7);
     targetLookAt = player.position.clone().add(new THREE.Vector3(0, 0.32, 0));
+  } else {
+    targetCamPos = new THREE.Vector3(-54, 47, 66); // back to overview
+    targetLookAt = new THREE.Vector3(0, 2, 0);
   }
-});
+}
+walkModeBtn.addEventListener('click', () => setWalkMode(!walkMode));
 
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
+  if (e.code === 'Escape' && walkMode) setWalkMode(false);
 });
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
@@ -1677,7 +1740,8 @@ function animate() {
     player.rotation.y = targetAngle;
 
     // Walking limb swing
-    const swing = Math.sin(t * 12) * 0.38;
+    const swing = Math.sin(t * 11) * 0.55;
+    torso.position.y = 0.365 + Math.abs(Math.sin(t * 11)) * 0.018; // bob
     leftLeg.rotation.x = swing;
     rightLeg.rotation.x = -swing;
     leftArm.rotation.x = -swing * 0.8;
@@ -1703,8 +1767,10 @@ function animate() {
     if (Math.abs(player.position.x - c.mesh.position.x) < 0.65 &&
         Math.abs(player.position.z - c.mesh.position.z) < 1.15)
       player.position.x = c.mesh.position.x + (player.position.x >= c.mesh.position.x ? 0.65 : -0.65);
-    if (c.mesh.position.z > 24) c.mesh.position.z = -46;
-    if (c.mesh.position.z < -46) c.mesh.position.z = 24;
+    // Traffic stops before Walking Street (z>=12 is pedestrian): no cars
+    // driving through the spawn / crowd any more.
+    if (c.mesh.position.z > 9) c.mesh.position.z = -46;
+    if (c.mesh.position.z < -46) c.mesh.position.z = 9;
   });
 
   // Gentle ocean waves & water normal scroll
@@ -1725,8 +1791,8 @@ function animate() {
 
   // Smooth camera transition
   if (targetCamPos && targetLookAt) {
-    camera.position.lerp(targetCamPos, 0.07);
-    controls.target.lerp(targetLookAt, 0.07);
+    camera.position.lerp(targetCamPos, 0.13);
+    controls.target.lerp(targetLookAt, 0.13);
     if (camera.position.distanceTo(targetCamPos) < 0.25) {
       targetCamPos = null;
       targetLookAt = null;
