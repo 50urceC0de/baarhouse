@@ -510,7 +510,47 @@ const paveTex = new THREE.CanvasTexture(paveCanvas);
 paveTex.wrapS = paveTex.wrapT = THREE.RepeatWrapping; paveTex.repeat.set(2,10);
 paveTex.colorSpace = THREE.SRGBColorSpace; paveTex.anisotropy = maxAniso;
 const sidewalkMat = new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.92 });
+// --- Collision & ground-height registry ---
+// Roads, sidewalks and land sit at different heights, and buildings /
+// vehicles are solid. The player used to spawn inside a venue, walk
+// through everything, and float/clip because ground Y was one fixed
+// number. Everything solid registers here; movement resolves against it.
+const LAND_TOP = 1.40, SIDEWALK_TOP = 1.45;
+const roadSurfaces = [];   // {x,z,w,l,rotY,top}
+const boxColliders = [];   // {x,z,hx,hz,rotY} static solids (buildings, bikes)
+const circleColliders = []; // {x,z,r} poles, palms, arch pillars
+function groundHeightAt(x, z) {
+  let top = LAND_TOP;
+  for (const r of roadSurfaces) {
+    const dx = x - r.x, dz = z - r.z;
+    const c = Math.cos(-r.rotY), sn = Math.sin(-r.rotY);
+    const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+    if (Math.abs(lx) <= r.w / 2 + 0.45 && Math.abs(lz) <= r.l / 2 + 0.45)
+      top = Math.max(top, SIDEWALK_TOP);
+    if (Math.abs(lx) <= r.w / 2 && Math.abs(lz) <= r.l / 2)
+      top = Math.max(top, r.top);
+  }
+  return top;
+}
+const PLAYER_RADIUS = 0.17;
+function collidesAt(x, z) {
+  for (const b of boxColliders) {
+    const dx = x - b.x, dz = z - b.z;
+    if (Math.abs(dx) > b.hx + b.hz + PLAYER_RADIUS) continue;
+    if (Math.abs(dz) > b.hx + b.hz + PLAYER_RADIUS) continue;
+    const c = Math.cos(-b.rotY), sn = Math.sin(-b.rotY);
+    const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+    if (Math.abs(lx) < b.hx + PLAYER_RADIUS && Math.abs(lz) < b.hz + PLAYER_RADIUS)
+      return true;
+  }
+  for (const c of circleColliders) {
+    const dx = x - c.x, dz = z - c.z, rr = c.r + PLAYER_RADIUS;
+    if (dx * dx + dz * dz < rr * rr) return true;
+  }
+  return false;
+}
 function addRoad(x, z, w, l, rotY = 0, isCrossStreet = false) {
+  roadSurfaces.push({ x, z, w, l, rotY, top: (isCrossStreet ? 1.455 : 1.465) + 0.05 });
   const sw = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.08, l + 0.9), sidewalkMat);
   sw.position.set(x, 1.41, z);
   sw.rotation.y = rotY;
@@ -662,6 +702,10 @@ function createBuilding(x, z, w, d, h, colorHex) {
   group.add(blade);
   group.position.set(x, 1.15, z);
   scene.add(group);
+  // Solid footprint incl. entrance step; rotY read live in collidesAt
+  // through this getter object (venueRow rotates the group afterwards).
+  boxColliders.push({ x, z, hx: w / 2, hz: d / 2 + 0.18,
+    get rotY() { return group.rotation.y; } });
   return group;
 }
 
@@ -1089,7 +1133,7 @@ for (let i = 0; i < 8; i++) {
   car.position.set(x, 1.5, z);
   if (!onBeachRd) car.rotation.y = Math.PI;
   scene.add(car);
-  cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3), wheels });
+  cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3), wheels, halfLen: 0.98, halfWid: 0.46 });
 }
 
 // 5. Walking Street Neon Arch
@@ -1107,6 +1151,7 @@ const topBar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.7, 0.5), archMat);
 topBar.position.set(0, 3.5, 0);
 archGroup.add(leftPillar, rightPillar, topBar);
 archGroup.position.set(-12, 1.15, 19);
+circleColliders.push({ x: -13.8, z: 19, r: 0.24 }, { x: -10.2, z: 19, r: 0.24 });
 scene.add(archGroup);
 
 // 6. Palm Trees along Beach Road & Jomtien (InstancedMesh)
@@ -1125,6 +1170,7 @@ const crownMat = new THREE.MeshStandardMaterial({ color: 0x2e7d43, roughness: 0.
 const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palmPositions.length);
 const crowns = new THREE.InstancedMesh(crownGeo, crownMat, palmPositions.length);
 const dummy = new THREE.Object3D();
+palmPositions.forEach((p) => circleColliders.push({ x: p[0], z: p[2], r: 0.20 }));
 palmPositions.forEach((p, i) => {
   const lean = ((i * 37) % 10 - 5) * 0.018;
   dummy.rotation.set(0, i * 1.7, lean);
@@ -1157,6 +1203,7 @@ scene.add(trunks, crowns);
       pole.position.set(run.x, 1.15 + 1.7, z);
       pole.castShadow = true;
       scene.add(pole);
+      circleColliders.push({ x: run.x, z, r: 0.09 });
       if (z + 11 <= run.z1) {
         for (let wI = 0; wI < 4; wI++) { // sagging catenary-ish spans
           const y0 = 4.35 - wI * 0.16, sag = 0.32 + wI * 0.05;
@@ -1219,6 +1266,7 @@ scene.add(trunks, crowns);
       bike.rotation.y = ((bikeI * 17) % 10 - 5) * 0.05;
       bike.rotation.z = 0.055; // parked lean on the stand
       scene.add(bike);
+      boxColliders.push({ x: bike.position.x, z, hx: 0.24, hz: 0.56, rotY: bike.rotation.y });
       bikeI++;
     }
   }
@@ -1279,7 +1327,7 @@ scene.add(trunks, crowns);
     bus.position.set(onBeach ? -11.6 : -3.4, 1.5, -38 + i * 19);
     if (!onBeach) bus.rotation.y = Math.PI;
     scene.add(bus);
-    cars.push({ mesh: bus, dir: onBeach ? 1 : -1, speed: 3.2 + i * 0.4, wheels });
+    cars.push({ mesh: bus, dir: onBeach ? 1 : -1, speed: 3.2 + i * 0.4, wheels, halfLen: 1.78, halfWid: 0.50 });
   }
 }
 
@@ -1504,7 +1552,7 @@ ring.position.y = 0.05;
 
 player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm, ring);
 player.scale.set(0.28, 0.28, 0.28);
-player.position.set(-13, 1.52, 15);
+player.position.set(-12, groundHeightAt(-12, 15), 15); // Walking St centre, clear of venues
 scene.add(player);
 
 // Keyboard & Walk Mode State
@@ -1561,9 +1609,12 @@ function animate() {
 
     const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 6.0 : 3.2;
     const step = moveDir.clone().multiplyScalar(speed * dt);
-    player.position.add(step);
-    player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 27);
-    player.position.z = THREE.MathUtils.clamp(player.position.z, -70, 85);
+    // Move one axis at a time: a blocked axis is cancelled, the other
+    // still slides along the wall/vehicle instead of sticking or clipping.
+    const nextX = THREE.MathUtils.clamp(player.position.x + step.x, -17, 27);
+    if (!collidesAt(nextX, player.position.z)) player.position.x = nextX;
+    const nextZ = THREE.MathUtils.clamp(player.position.z + step.z, -68, 86);
+    if (!collidesAt(player.position.x, nextZ)) player.position.z = nextZ;
 
     if (walkMode) {
       const backX = -Math.sin(player.rotation.y);
@@ -1594,14 +1645,19 @@ function animate() {
     rightArm.rotation.x *= 0.85;
   }
 
-  // Player Jump (Space)
-  if (keys['Space'] && player.position.y <= 1.53) {
-    playerVelY = 4.5;
-  }
+  // Player Jump (Space) + ground following: feet rest on whatever
+  // surface is under the player (road 1.515, sidewalk 1.45, land 1.40),
+  // stepping smoothly between them instead of floating or sinking.
+  const groundY = groundHeightAt(player.position.x, player.position.z);
+  const grounded = player.position.y <= groundY + 0.02 && playerVelY <= 0;
+  if (keys['Space'] && grounded) playerVelY = 4.5;
   playerVelY -= 14 * dt;
   player.position.y += playerVelY * dt;
-  if (player.position.y < 1.52) {
-    player.position.y = 1.52;
+  if (player.position.y <= groundY) {
+    player.position.y = groundY;
+    playerVelY = 0;
+  } else if (grounded && playerVelY <= 0) {
+    player.position.y = groundY; // stepped down off a kerb
     playerVelY = 0;
   }
 
@@ -1611,6 +1667,18 @@ function animate() {
     if (c.wheels) c.wheels.forEach((w) => { w.rotation.x += c.speed * dt / 0.17; });
     if (c.mesh.position.z > 24) c.mesh.position.z = -46;
     if (c.mesh.position.z < -46) c.mesh.position.z = 24;
+    // Vehicle vs player: push the player to the nearest side, no clipping
+    if (player.position.y < 2.4) {
+      const dx = player.position.x - c.mesh.position.x;
+      const dz = player.position.z - c.mesh.position.z;
+      if (Math.abs(dx) < c.halfWid + PLAYER_RADIUS &&
+          Math.abs(dz) < c.halfLen + PLAYER_RADIUS) {
+        const pushX = c.halfWid + PLAYER_RADIUS - Math.abs(dx);
+        const pushZ = c.halfLen + PLAYER_RADIUS - Math.abs(dz);
+        if (pushX < pushZ) player.position.x += Math.sign(dx || 1) * pushX;
+        else player.position.z += Math.sign(dz || c.dir) * pushZ;
+      }
+    }
   });
 
   // Gentle ocean waves & water normal scroll
