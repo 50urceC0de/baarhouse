@@ -660,6 +660,8 @@ function animate() {
   const sideInput = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
 
   if (forwardInput !== 0 || sideInput !== 0) {
+    targetCamPos = null;
+    targetLookAt = null;
     camera.getWorldDirection(camForward);
     camForward.y = 0;
     camForward.normalize();
