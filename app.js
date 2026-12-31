@@ -84,7 +84,7 @@ const camera = new THREE.PerspectiveCamera(
   0.1, // close walk camera must not clip nearby walls/character
   600
 );
-camera.position.set(-54, 47, 66); // default overview: farther/higher, no giant close-up
+camera.position.set(-54, 47, 66); // temporary; snapped behind character below before first frame
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1742,7 +1742,7 @@ function desiredWalkCameraPosition() {
 function setWalkMode(on) {
   walkMode = on;
   walkModeBtn.classList.toggle('active', walkMode);
-  walkModeBtn.textContent = walkMode ? 'Exit Walk Mode (Esc)' : 'Walk Mode (WASD)';
+  walkModeBtn.textContent = walkMode ? 'Overview (Esc)' : 'Walk Mode (WASD)';
   camera.fov = walkMode ? WALK_FOV : OVERVIEW_FOV;
   camera.updateProjectionMatrix();
   // OrbitControls minDistance was 3.0, which kept pushing the walk camera
@@ -1757,6 +1757,15 @@ function setWalkMode(on) {
   }
 }
 walkModeBtn.addEventListener('click', () => setWalkMode(!walkMode));
+
+// Default view: character, not top view. Start in walk mode with the close
+// third-person camera already behind the character on the first frame;
+// the Overview button (or Esc) toggles to the top/overview view.
+setWalkMode(true);
+camera.position.copy(desiredWalkCameraPosition());
+controls.target.copy(player.position).add(new THREE.Vector3(0, 0.26, 0));
+targetCamPos = null;
+targetLookAt = null;
 
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
