@@ -510,47 +510,19 @@ const paveTex = new THREE.CanvasTexture(paveCanvas);
 paveTex.wrapS = paveTex.wrapT = THREE.RepeatWrapping; paveTex.repeat.set(2,10);
 paveTex.colorSpace = THREE.SRGBColorSpace; paveTex.anisotropy = maxAniso;
 const sidewalkMat = new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.92 });
-// --- Collision & ground-height registry ---
-// Roads, sidewalks and land sit at different heights, and buildings /
-// vehicles are solid. The player used to spawn inside a venue, walk
-// through everything, and float/clip because ground Y was one fixed
-// number. Everything solid registers here; movement resolves against it.
-const LAND_TOP = 1.40, SIDEWALK_TOP = 1.45;
-const roadSurfaces = [];   // {x,z,w,l,rotY,top}
-const boxColliders = [];   // {x,z,hx,hz,rotY} static solids (buildings, bikes)
-const circleColliders = []; // {x,z,r} poles, palms, arch pillars
+const groundSurfaces = [];
 function groundHeightAt(x, z) {
-  let top = LAND_TOP;
-  for (const r of roadSurfaces) {
-    const dx = x - r.x, dz = z - r.z;
-    const c = Math.cos(-r.rotY), sn = Math.sin(-r.rotY);
+  let h = 1.40;
+  for (const g of groundSurfaces) {
+    const dx = x - g.x, dz = z - g.z, c = Math.cos(-g.rotY), sn = Math.sin(-g.rotY);
     const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
-    if (Math.abs(lx) <= r.w / 2 + 0.45 && Math.abs(lz) <= r.l / 2 + 0.45)
-      top = Math.max(top, SIDEWALK_TOP);
-    if (Math.abs(lx) <= r.w / 2 && Math.abs(lz) <= r.l / 2)
-      top = Math.max(top, r.top);
+    if (Math.abs(lx) <= g.w / 2 && Math.abs(lz) <= g.l / 2) h = Math.max(h, g.h);
   }
-  return top;
-}
-const PLAYER_RADIUS = 0.17;
-function collidesAt(x, z) {
-  for (const b of boxColliders) {
-    const dx = x - b.x, dz = z - b.z;
-    if (Math.abs(dx) > b.hx + b.hz + PLAYER_RADIUS) continue;
-    if (Math.abs(dz) > b.hx + b.hz + PLAYER_RADIUS) continue;
-    const c = Math.cos(-b.rotY), sn = Math.sin(-b.rotY);
-    const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
-    if (Math.abs(lx) < b.hx + PLAYER_RADIUS && Math.abs(lz) < b.hz + PLAYER_RADIUS)
-      return true;
-  }
-  for (const c of circleColliders) {
-    const dx = x - c.x, dz = z - c.z, rr = c.r + PLAYER_RADIUS;
-    if (dx * dx + dz * dz < rr * rr) return true;
-  }
-  return false;
+  return h;
 }
 function addRoad(x, z, w, l, rotY = 0, isCrossStreet = false) {
-  roadSurfaces.push({ x, z, w, l, rotY, top: (isCrossStreet ? 1.455 : 1.465) + 0.05 });
+  groundSurfaces.push({ x, z, w: w + 0.9, l: l + 0.9, rotY, h: 1.45 });
+  groundSurfaces.push({ x, z, w, l, rotY, h: isCrossStreet ? 1.505 : 1.515 });
   const sw = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.08, l + 0.9), sidewalkMat);
   sw.position.set(x, 1.41, z);
   sw.rotation.y = rotY;
@@ -566,28 +538,28 @@ function addRoad(x, z, w, l, rotY = 0, isCrossStreet = false) {
 }
 
 // Walking Street (South Pattaya pedestrian road)
-addRoad(-12, 22, 1.3, 18, 0.05);
+addRoad(-12, 22, 3.8, 20, 0);
 // Third Road (North-South)
-addRoad(10, -12, 1.4, 78, 0);
+addRoad(10, -12, 3.2, 78, 0);
 // Jomtien Beach Road
-addRoad(-15, 68, 1.4, 34, -0.05);
+addRoad(-15, 68, 3.0, 34, -0.05);
 // East-West Sois across the city
 for (let z = -54; z <= 20; z += 11) {
-  addRoad(6, z, 36, 1.1, 0, true);
+  addRoad(6, z, 40, 2.4, 0, true);
 }
 
 // Beach Road (North-South)
-addRoad(-12, -12, 1.4, 72, 0.04);
+addRoad(-12, -12, 3.6, 72, 0);
 // Second Road
-addRoad(-3, -10, 1.4, 74, 0.02);
+addRoad(-3, -10, 3.2, 74, 0);
 // Sukhumvit Road (East highway)
-addRoad(24, 0, 2.2, 140, 0);
+addRoad(24, 0, 3.8, 140, 0);
 // Pattaya Klang (Central Pattaya Rd)
-addRoad(6, -12, 38, 1.5, 0);
+addRoad(6, -12, 40, 3.0, 0);
 // Pattaya Nuea (North Pattaya Rd)
-addRoad(6, -34, 38, 1.4, 0);
+addRoad(6, -34, 40, 2.8, 0);
 // Pattaya Tai (South Pattaya Rd)
-addRoad(5, 14, 38, 1.4, 0);
+addRoad(5, 14, 40, 2.8, 0);
 
 // --- City Buildings (Textured with Day/Night Windows) ---
 // Material tints multiply the facade texture. These are saturated Pattaya
@@ -650,13 +622,45 @@ let buildingIndex = 0;
 const finMats=[0xff2a3c,0xff4dd8,0x22d3ee,0xffd23f].map(col=>{
   const m=new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0,roughness:0.4});
   buildingMats.push(m);return m;});
-const darkBlockMat=new THREE.MeshStandardMaterial({color:0x14161c,roughness:0.85});
+const darkBlockMat=new THREE.MeshStandardMaterial({color:0x4a3a32,roughness:0.85});
+// Coloured Pattaya side walls + roofs: painted plaster (peach/mint/pink/
+// mustard/blue/terracotta/teal) with windows, AC units and grime — the
+// screenshot showed pure-black sides/roofs, which read as empty boxes.
+function createSideTexture(baseHex, seed) {
+  const rng = mulberry(seed);
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 40; i++) { ctx.fillStyle = `rgba(255,255,255,${0.04 + rng() * 0.08})`;
+    ctx.fillRect(rng() * 256, rng() * 256, 20 + rng() * 70, 8 + rng() * 30); }
+  stain(ctx, 256, 256, rng); noiseOver(ctx, 256, 256, rng, 5000, 0.10);
+  for (let r = 0; r < 3; r++) for (let col = 0; col < 3; col++) {
+    const x = 28 + col * 78, y = 26 + r * 78;
+    ctx.fillStyle = '#f3e9d2'; ctx.fillRect(x - 4, y - 4, 48, 58);
+    ctx.fillStyle = rng() > 0.4 ? '#2e4a5e' : '#7fb2c9'; ctx.fillRect(x, y, 40, 50);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x + 4, y + 4, 14, 42);
+    ctx.fillStyle = '#8a9296'; ctx.fillRect(x + 6, y + 54, 28, 14); // AC unit
+    ctx.fillStyle = 'rgba(40,40,40,0.35)'; ctx.fillRect(x + 6, y + 68, 28, 3);
+  }
+  ctx.fillStyle = 'rgba(60,45,35,0.55)'; ctx.fillRect(0, 238, 256, 18);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso; return t;
+}
+const SIDE_HEX = ['#d98a56','#5fae8f','#cf6a8a','#d9a441','#5b8fc0','#c06a42','#4fa8a0','#c4789e'];
+const sideMats = SIDE_HEX.map((hex, i) =>
+  new THREE.MeshStandardMaterial({ map: createSideTexture(hex, 7000 + i * 331), roughness: 0.9 }));
+const roofMats = [0xb85c38, 0x3f8e84, 0xc98a3a, 0x5b7fa6, 0xa84a5e, 0x7a9a4a].map(col =>
+  new THREE.MeshStandardMaterial({ color: col, map: roofTexture, roughness: 0.95 }));
+const colliders = []; // {minX,maxX,minZ,maxZ} solid footprints
 function createBuilding(x, z, w, d, h, colorHex) {
   const idx = buildingIndex++;
   const variant = facadeVariants[idx % facadeVariants.length];
   h = 2.1 + (idx % 4) * 0.45; // 2-3 storeys only, like the short
   const group = new THREE.Group();
-  const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), darkBlockMat);
+  const sideMat = sideMats[idx % sideMats.length];
+  const roofSideMat = roofMats[idx % roofMats.length];
+  const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+    [sideMat, sideMat, roofSideMat, darkBlockMat, sideMat, sideMat]);
   block.position.y = h / 2;
   block.castShadow = true; block.receiveShadow = true;
   group.add(block);
@@ -685,10 +689,15 @@ function createBuilding(x, z, w, d, h, colorHex) {
     group.add(step);
   }
   // flat dark roof + roof sign board
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.10, d + 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x1c1e24, roughness: 0.95 }));
-  roof.position.y = h + 0.05; roof.castShadow = true;
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.12, d + 0.16), roofSideMat);
+  roof.position.y = h + 0.06; roof.castShadow = true; roof.receiveShadow = true;
   group.add(roof);
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.09, d + 0.22),
+    finMats[idx % finMats.length]);
+  parapet.position.y = h + 0.15; group.add(parapet);
+  const roofUnit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.4), roofUnitMat);
+  roofUnit.position.set(w * 0.22, h + 0.26, -d * 0.18); roofUnit.castShadow = true;
+  group.add(roofUnit);
   const signMat = signMats[idx % signMats.length];
   const roofSign = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, 0.42, 0.07),
     [signMat, signMat, signMat, signMat, signMat, signMat]);
@@ -702,10 +711,6 @@ function createBuilding(x, z, w, d, h, colorHex) {
   group.add(blade);
   group.position.set(x, 1.15, z);
   scene.add(group);
-  // Solid footprint incl. entrance step; rotY read live in collidesAt
-  // through this getter object (venueRow rotates the group afterwards).
-  boxColliders.push({ x, z, hx: w / 2, hz: d / 2 + 0.18,
-    get rotY() { return group.rotation.y; } });
   return group;
 }
 
@@ -724,30 +729,35 @@ function venueRow(x0, z0, x1, z1, facing) {
   const len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len;
   let t = 0;
   while (t < len - 1.6) {
-    const w = 1.9 + rand() * 1.3;
+    const w = 1.8 + rand() * 1.1;
     const cx = x0 + ux * (t + w / 2), cz = z0 + uz * (t + w / 2);
-    const b = createBuilding(cx, cz, w, 1.9, 2.6);
+    const b = createBuilding(cx, cz, w, 1.7, 2.6);
     b.rotation.y = facing;
-    t += w + 0.06;
+    const alongX = Math.abs(ux) > Math.abs(uz);
+    const hw = (alongX ? w : 1.7) / 2, hd = (alongX ? 1.7 : w) / 2;
+    colliders.push({ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd });
+    t += w + 0.55; // real gaps/alleys between venues, not a solid black wall
   }
 }
-// Walking Street itself (x=-12): venues both sides, fronts to the street
-venueRow(-13.9, 12, -13.9, 32, Math.PI / 2);
-venueRow(-10.1, 12, -10.1, 32, -Math.PI / 2);
-// Beach Road (x=-12 north) and Second Road (x=-3)
-venueRow(-13.9, -46, -13.9, 10, Math.PI / 2);
-venueRow(-10.1, -46, -10.1, 10, -Math.PI / 2);
-venueRow(-4.9, -46, -4.9, 20, Math.PI / 2);
-venueRow(-1.1, -46, -1.1, 20, -Math.PI / 2);
-// Cross streets Klang / Nuea / Tai
+// Walking Street itself (x=-12): venue fronts ~4.7 apart, wide clear
+// pedestrian street between them for walking (was ~1.9, cramped).
+venueRow(-15.2, 12, -15.2, 32, Math.PI / 2);
+venueRow(-8.8, 12, -8.8, 32, -Math.PI / 2);
+// Beach Road (x=-12 north) and Second Road (x=-3), same wide spacing
+venueRow(-15.2, -46, -15.2, 10, Math.PI / 2);
+venueRow(-8.8, -46, -8.8, 10, -Math.PI / 2);
+venueRow(-5.9, -46, -5.9, 20, Math.PI / 2);
+venueRow(-0.1, -46, -0.1, 20, -Math.PI / 2);
+// Cross streets Klang / Nuea / Tai: fronts ~5.1 apart
 for (const cz of [-12, -34, 14]) {
-  venueRow(0, cz - 1.9, 20, cz - 1.9, 0);
-  venueRow(0, cz + 1.9, 20, cz + 1.9, Math.PI);
+  venueRow(0, cz - 3.4, 20, cz - 3.4, 0);
+  venueRow(0, cz + 3.4, 20, cz + 3.4, Math.PI);
 }
-// East blocks behind Second Road
-venueRow(3.2, -44, 3.2, 18, Math.PI / 2);
-venueRow(9.5, -44, 9.5, 18, -Math.PI / 2);
-venueRow(15.5, -44, 15.5, 18, Math.PI / 2);
+// East blocks: rows clear of Third Road (x=10) instead of sitting on it
+venueRow(3.8, -44, 3.8, 18, Math.PI / 2);
+venueRow(7.3, -44, 7.3, 18, -Math.PI / 2);
+venueRow(12.7, -44, 12.7, 18, Math.PI / 2);
+venueRow(16.9, -44, 16.9, 18, -Math.PI / 2);
 
 
 // --- Walking Street dressing from the short: red lantern strings across
@@ -759,15 +769,15 @@ for (let lz = 14; lz <= 31; lz += 3.4) {
     const t = i / 8;
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), lanternMat);
     lantern.scale.y = 0.82;
-    lantern.position.set(-13.6 + t * 3.2, 4.35 - Math.sin(t * Math.PI) * 0.35, lz);
+    lantern.position.set(-14.2 + t * 4.4, 4.35 - Math.sin(t * Math.PI) * 0.35, lz);
     scene.add(lantern);
   }
 }
 const crowdMats = [0x1f2937, 0x111827, 0x7f1d2d, 0xe5e7eb, 0x334155, 0x9d174d].map(col =>
   new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
 const crowdSkin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.7 });
-for (let i = 0; i < 90; i++) {
-  const px = -13.4 + rand() * 2.9, pz = 12.5 + rand() * 19;
+for (let i = 0; i < 55; i++) {
+  const px = -14.0 + rand() * 4.0, pz = 12.5 + rand() * 19;
   const person = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.52, 0.13), crowdMats[i % crowdMats.length]);
   body.position.y = 0.62;
@@ -1048,10 +1058,10 @@ templeBase.castShadow = true;
 scene.add(templeBase);
 
 // 3. Central Pattaya Mall block
-createBuilding(-9, -10, 5.5, 7.5, 6.2, 0xdfe6ea);
+createBuilding(-9, -10, 5.5, 7.5, 6.2, 0xdfe6ea); colliders.push({minX:-11.75,maxX:-6.25,minZ:-13.75,maxZ:-6.25});
 
 // 4. Terminal 21 block + Airplane
-createBuilding(-6, -34, 5.0, 5.5, 5.5, 0xe8dcc8);
+createBuilding(-6, -34, 5.0, 5.5, 5.5, 0xe8dcc8); colliders.push({minX:-8.5,maxX:-3.5,minZ:-36.75,maxZ:-31.25});
 const planeGroup = new THREE.Group();
 const fuselage = new THREE.Mesh(
   new THREE.CylinderGeometry(0.35, 0.35, 3.2, 8),
@@ -1133,7 +1143,7 @@ for (let i = 0; i < 8; i++) {
   car.position.set(x, 1.5, z);
   if (!onBeachRd) car.rotation.y = Math.PI;
   scene.add(car);
-  cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3), wheels, halfLen: 0.98, halfWid: 0.46 });
+  cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3), wheels });
 }
 
 // 5. Walking Street Neon Arch
@@ -1151,7 +1161,6 @@ const topBar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.7, 0.5), archMat);
 topBar.position.set(0, 3.5, 0);
 archGroup.add(leftPillar, rightPillar, topBar);
 archGroup.position.set(-12, 1.15, 19);
-circleColliders.push({ x: -13.8, z: 19, r: 0.24 }, { x: -10.2, z: 19, r: 0.24 });
 scene.add(archGroup);
 
 // 6. Palm Trees along Beach Road & Jomtien (InstancedMesh)
@@ -1170,7 +1179,6 @@ const crownMat = new THREE.MeshStandardMaterial({ color: 0x2e7d43, roughness: 0.
 const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palmPositions.length);
 const crowns = new THREE.InstancedMesh(crownGeo, crownMat, palmPositions.length);
 const dummy = new THREE.Object3D();
-palmPositions.forEach((p) => circleColliders.push({ x: p[0], z: p[2], r: 0.20 }));
 palmPositions.forEach((p, i) => {
   const lean = ((i * 37) % 10 - 5) * 0.018;
   dummy.rotation.set(0, i * 1.7, lean);
@@ -1203,7 +1211,6 @@ scene.add(trunks, crowns);
       pole.position.set(run.x, 1.15 + 1.7, z);
       pole.castShadow = true;
       scene.add(pole);
-      circleColliders.push({ x: run.x, z, r: 0.09 });
       if (z + 11 <= run.z1) {
         for (let wI = 0; wI < 4; wI++) { // sagging catenary-ish spans
           const y0 = 4.35 - wI * 0.16, sag = 0.32 + wI * 0.05;
@@ -1266,7 +1273,6 @@ scene.add(trunks, crowns);
       bike.rotation.y = ((bikeI * 17) % 10 - 5) * 0.05;
       bike.rotation.z = 0.055; // parked lean on the stand
       scene.add(bike);
-      boxColliders.push({ x: bike.position.x, z, hx: 0.24, hz: 0.56, rotY: bike.rotation.y });
       bikeI++;
     }
   }
@@ -1327,7 +1333,7 @@ scene.add(trunks, crowns);
     bus.position.set(onBeach ? -11.6 : -3.4, 1.5, -38 + i * 19);
     if (!onBeach) bus.rotation.y = Math.PI;
     scene.add(bus);
-    cars.push({ mesh: bus, dir: onBeach ? 1 : -1, speed: 3.2 + i * 0.4, wheels, halfLen: 1.78, halfWid: 0.50 });
+    cars.push({ mesh: bus, dir: onBeach ? 1 : -1, speed: 3.2 + i * 0.4, wheels });
   }
 }
 
@@ -1552,7 +1558,7 @@ ring.position.y = 0.05;
 
 player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm, ring);
 player.scale.set(0.28, 0.28, 0.28);
-player.position.set(-12, groundHeightAt(-12, 15), 15); // Walking St centre, clear of venues
+player.position.set(-12, 1.515, 15);
 scene.add(player);
 
 // Keyboard & Walk Mode State
@@ -1609,12 +1615,13 @@ function animate() {
 
     const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 6.0 : 3.2;
     const step = moveDir.clone().multiplyScalar(speed * dt);
-    // Move one axis at a time: a blocked axis is cancelled, the other
-    // still slides along the wall/vehicle instead of sticking or clipping.
-    const nextX = THREE.MathUtils.clamp(player.position.x + step.x, -17, 27);
-    if (!collidesAt(nextX, player.position.z)) player.position.x = nextX;
-    const nextZ = THREE.MathUtils.clamp(player.position.z + step.z, -68, 86);
-    if (!collidesAt(player.position.x, nextZ)) player.position.z = nextZ;
+    const PR = 0.22;
+    const blocked = (x, z) => colliders.some(c =>
+      x > c.minX - PR && x < c.maxX + PR && z > c.minZ - PR && z < c.maxZ + PR);
+    if (!blocked(player.position.x + step.x, player.position.z)) player.position.x += step.x;
+    if (!blocked(player.position.x, player.position.z + step.z)) player.position.z += step.z;
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 27);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -70, 85);
 
     if (walkMode) {
       const backX = -Math.sin(player.rotation.y);
@@ -1645,40 +1652,22 @@ function animate() {
     rightArm.rotation.x *= 0.85;
   }
 
-  // Player Jump (Space) + ground following: feet rest on whatever
-  // surface is under the player (road 1.515, sidewalk 1.45, land 1.40),
-  // stepping smoothly between them instead of floating or sinking.
+  // Player Jump (Space)
   const groundY = groundHeightAt(player.position.x, player.position.z);
-  const grounded = player.position.y <= groundY + 0.02 && playerVelY <= 0;
-  if (keys['Space'] && grounded) playerVelY = 4.5;
+  if (keys['Space'] && player.position.y <= groundY + 0.02) playerVelY = 4.5;
   playerVelY -= 14 * dt;
   player.position.y += playerVelY * dt;
-  if (player.position.y <= groundY) {
-    player.position.y = groundY;
-    playerVelY = 0;
-  } else if (grounded && playerVelY <= 0) {
-    player.position.y = groundY; // stepped down off a kerb
-    playerVelY = 0;
-  }
+  if (player.position.y < groundY) { player.position.y = groundY; playerVelY = 0; }
 
   // Moving Cars
   cars.forEach((c) => {
     c.mesh.position.z += c.dir * c.speed * dt;
     if (c.wheels) c.wheels.forEach((w) => { w.rotation.x += c.speed * dt / 0.17; });
+    if (Math.abs(player.position.x - c.mesh.position.x) < 0.65 &&
+        Math.abs(player.position.z - c.mesh.position.z) < 1.15)
+      player.position.x = c.mesh.position.x + (player.position.x >= c.mesh.position.x ? 0.65 : -0.65);
     if (c.mesh.position.z > 24) c.mesh.position.z = -46;
     if (c.mesh.position.z < -46) c.mesh.position.z = 24;
-    // Vehicle vs player: push the player to the nearest side, no clipping
-    if (player.position.y < 2.4) {
-      const dx = player.position.x - c.mesh.position.x;
-      const dz = player.position.z - c.mesh.position.z;
-      if (Math.abs(dx) < c.halfWid + PLAYER_RADIUS &&
-          Math.abs(dz) < c.halfLen + PLAYER_RADIUS) {
-        const pushX = c.halfWid + PLAYER_RADIUS - Math.abs(dx);
-        const pushZ = c.halfLen + PLAYER_RADIUS - Math.abs(dz);
-        if (pushX < pushZ) player.position.x += Math.sign(dx || 1) * pushX;
-        else player.position.z += Math.sign(dz || c.dir) * pushZ;
-      }
-    }
   });
 
   // Gentle ocean waves & water normal scroll
