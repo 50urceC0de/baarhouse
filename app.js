@@ -448,12 +448,116 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// --- Player Character ---
+const player = new THREE.Group();
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.6 });
+const shirtMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
+const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+const capMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
+
+const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 0.4), shirtMat);
+torso.position.y = 1.15;
+torso.castShadow = true;
+
+const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMat);
+head.position.y = 1.85;
+head.castShadow = true;
+
+const cap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.54), capMat);
+cap.position.set(0, 2.12, 0.04);
+
+const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), pantsMat);
+leftLeg.position.set(-0.16, 0.35, 0);
+leftLeg.castShadow = true;
+
+const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), pantsMat);
+rightLeg.position.set(0.16, 0.35, 0);
+rightLeg.castShadow = true;
+
+const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.22), skinMat);
+leftArm.position.set(-0.46, 1.15, 0);
+leftArm.castShadow = true;
+
+const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.22), skinMat);
+rightArm.position.set(0.46, 1.15, 0);
+rightArm.castShadow = true;
+
+player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm);
+player.position.set(-11, 1.25, -10);
+scene.add(player);
+
+// Keyboard & Walk Mode State
+const keys = {};
+let walkMode = false;
+const walkModeBtn = document.getElementById('walk-mode-btn');
+
+walkModeBtn.addEventListener('click', () => {
+  walkMode = !walkMode;
+  walkModeBtn.classList.toggle('active', walkMode);
+  if (walkMode) {
+    targetCamPos = new THREE.Vector3(player.position.x - 10, player.position.y + 8, player.position.z + 10);
+    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 1.5, 0));
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
 // --- Animation Loop ---
 const clock = new THREE.Clock();
+const moveDir = new THREE.Vector3();
+const camForward = new THREE.Vector3();
+const camRight = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
-  const t = clock.getElapsedTime();
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // Player Movement (WASD / Arrow Keys)
+  const forwardInput = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+  const sideInput = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
+
+  if (forwardInput !== 0 || sideInput !== 0) {
+    camera.getWorldDirection(camForward);
+    camForward.y = 0;
+    camForward.normalize();
+    camRight.crossVectors(camForward, camera.up).normalize();
+
+    moveDir.set(0, 0, 0);
+    moveDir.addScaledVector(camForward, forwardInput);
+    moveDir.addScaledVector(camRight, sideInput);
+    moveDir.normalize();
+
+    const speed = 11;
+    player.position.addScaledVector(moveDir, speed * dt);
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 85);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -82, 85);
+
+    // Face movement direction
+    const targetAngle = Math.atan2(moveDir.x, moveDir.z);
+    player.rotation.y = targetAngle;
+
+    // Walking limb swing
+    const swing = Math.sin(t * 12) * 0.55;
+    leftLeg.rotation.x = swing;
+    rightLeg.rotation.x = -swing;
+    leftArm.rotation.x = -swing * 0.8;
+    rightArm.rotation.x = swing * 0.8;
+
+    if (walkMode) {
+      controls.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 1.5, player.position.z), 0.15);
+    }
+  } else {
+    leftLeg.rotation.x *= 0.85;
+    rightLeg.rotation.x *= 0.85;
+    leftArm.rotation.x *= 0.85;
+    rightArm.rotation.x *= 0.85;
+  }
 
   // Gentle ocean waves
   for (let i = 0; i < posAttr.count; i++) {
