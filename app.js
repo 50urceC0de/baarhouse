@@ -405,8 +405,39 @@ scene.add(templeBase);
 // 3. Central Pattaya Mall block
 createBuilding(-9, -10, 5.5, 7.5, 6.2, 0x38bdf8);
 
-// 4. Terminal 21 block
+// 4. Terminal 21 block + Airplane
 createBuilding(-6, -34, 5.0, 5.5, 5.5, 0xc084fc);
+const planeGroup = new THREE.Group();
+const fuselage = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.35, 0.35, 3.2, 8),
+  new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 })
+);
+fuselage.rotation.z = Math.PI / 2;
+const wings = new THREE.Mesh(
+  new THREE.BoxGeometry(0.8, 0.08, 3.4),
+  new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 })
+);
+planeGroup.add(fuselage, wings);
+planeGroup.position.set(-9.5, 2.2, -34);
+planeGroup.rotation.y = 0.4;
+scene.add(planeGroup);
+
+// 7. Moving Cars on Beach Rd & Second Rd
+const cars = [];
+const carColors = [0xef4444, 0x3b82f6, 0xfacc15, 0x22c55e, 0xffffff];
+for (let i = 0; i < 8; i++) {
+  const car = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.45, 1.4),
+    new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.4 })
+  );
+  const onBeachRd = i % 2 === 0;
+  const x = onBeachRd ? -12 : -3;
+  const z = -42 + i * 10;
+  car.position.set(x, 1.45, z);
+  car.castShadow = true;
+  scene.add(car);
+  cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3) });
+}
 
 // 5. Walking Street Neon Arch
 const archGroup = new THREE.Group();
@@ -634,6 +665,7 @@ scene.add(player);
 // Keyboard & Walk Mode State
 const keys = {};
 let walkMode = false;
+let playerVelY = 0;
 const walkModeBtn = document.getElementById('walk-mode-btn');
 
 walkModeBtn.addEventListener('click', () => {
@@ -678,7 +710,7 @@ function animate() {
     moveDir.addScaledVector(camRight, sideInput);
     moveDir.normalize();
 
-    const speed = 11;
+    const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 19 : 11;
     player.position.addScaledVector(moveDir, speed * dt);
     player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 85);
     player.position.z = THREE.MathUtils.clamp(player.position.z, -82, 85);
@@ -703,6 +735,24 @@ function animate() {
     leftArm.rotation.x *= 0.85;
     rightArm.rotation.x *= 0.85;
   }
+
+  // Player Jump (Space)
+  if (keys['Space'] && player.position.y <= 1.26) {
+    playerVelY = 8.5;
+  }
+  playerVelY -= 22 * dt;
+  player.position.y += playerVelY * dt;
+  if (player.position.y < 1.25) {
+    player.position.y = 1.25;
+    playerVelY = 0;
+  }
+
+  // Moving Cars
+  cars.forEach((c) => {
+    c.mesh.position.z += c.dir * c.speed * dt;
+    if (c.mesh.position.z > 24) c.mesh.position.z = -46;
+    if (c.mesh.position.z < -46) c.mesh.position.z = 24;
+  });
 
   // Gentle ocean waves & water normal scroll
   waterNormalTex.offset.x = t * 0.03;
