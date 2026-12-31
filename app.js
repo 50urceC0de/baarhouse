@@ -484,33 +484,10 @@ trunks.castShadow = true;
 crowns.castShadow = true;
 scene.add(trunks, crowns);
 
-// Interactive Pins
-const pinMeshes = [];
+// Landmark list (no big 3D pins)
 const landmarkListEl = document.getElementById('landmark-list');
 
 landmarksData.forEach((lm) => {
-  // 3D Pin
-  const pinGroup = new THREE.Group();
-  const sphere = new THREE.Mesh(
-    new THREE.SphereGeometry(0.95, 16, 16),
-    new THREE.MeshStandardMaterial({
-      color: lm.color,
-      emissive: lm.color,
-      emissiveIntensity: 0.35,
-      roughness: 0.3
-    })
-  );
-  const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.12, 0.12, 2.4, 8),
-    new THREE.MeshStandardMaterial({ color: 0xffffff })
-  );
-  stem.position.y = -1.2;
-  pinGroup.add(sphere, stem);
-  pinGroup.position.set(lm.pos[0], lm.pos[1] + 2.4, lm.pos[2]);
-  pinGroup.userData = { landmark: lm, baseY: lm.pos[1] + 2.4 };
-  scene.add(pinGroup);
-  pinMeshes.push(sphere);
-
   // Sidebar list item
   const li = document.createElement('li');
   li.className = 'landmark-item';
@@ -592,23 +569,6 @@ document.querySelectorAll('#time-buttons .pill-btn').forEach((btn) => {
   });
 });
 
-// Raycasting for clicking pins
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-
-window.addEventListener('pointerdown', (e) => {
-  if (e.target !== renderer.domElement) return;
-  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-
-  raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(pinMeshes);
-  if (hits.length > 0) {
-    const lm = hits[0].object.parent.userData.landmark;
-    focusLandmark(lm);
-  }
-});
-
 // Resize handler
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -658,8 +618,8 @@ ring.rotation.x = -Math.PI / 2;
 ring.position.y = 0.05;
 
 player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm, ring);
-player.scale.set(1.8, 1.8, 1.8);
-player.position.set(-14, 1.25, 16);
+player.scale.set(0.65, 0.65, 0.65);
+player.position.set(-13, 1.25, 15);
 scene.add(player);
 
 // Keyboard & Walk Mode State
@@ -672,8 +632,8 @@ walkModeBtn.addEventListener('click', () => {
   walkMode = !walkMode;
   walkModeBtn.classList.toggle('active', walkMode);
   if (walkMode) {
-    targetCamPos = new THREE.Vector3(player.position.x - 10, player.position.y + 8, player.position.z + 10);
-    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 1.5, 0));
+    targetCamPos = new THREE.Vector3(player.position.x - 6, player.position.y + 4.5, player.position.z + 6);
+    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 1.0, 0));
   }
 });
 
@@ -710,10 +670,16 @@ function animate() {
     moveDir.addScaledVector(camRight, sideInput);
     moveDir.normalize();
 
-    const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 19 : 11;
-    player.position.addScaledVector(moveDir, speed * dt);
+    const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 11 : 6;
+    const step = moveDir.clone().multiplyScalar(speed * dt);
+    player.position.add(step);
     player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 85);
     player.position.z = THREE.MathUtils.clamp(player.position.z, -82, 85);
+
+    if (walkMode) {
+      camera.position.add(step);
+      controls.target.add(step);
+    }
 
     // Face movement direction
     const targetAngle = Math.atan2(moveDir.x, moveDir.z);
@@ -725,10 +691,6 @@ function animate() {
     rightLeg.rotation.x = -swing;
     leftArm.rotation.x = -swing * 0.8;
     rightArm.rotation.x = swing * 0.8;
-
-    if (walkMode) {
-      controls.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 1.5, player.position.z), 0.15);
-    }
   } else {
     leftLeg.rotation.x *= 0.85;
     rightLeg.rotation.x *= 0.85;
@@ -768,12 +730,6 @@ function animate() {
   boats.forEach((b) => {
     b.mesh.position.y = -0.05 + Math.sin(t * 1.8 + b.offset) * 0.1;
     b.mesh.rotation.z = Math.sin(t * 1.5 + b.offset) * 0.04;
-  });
-
-  // Floating landmark pins
-  pinMeshes.forEach((sphere, idx) => {
-    const grp = sphere.parent;
-    grp.position.y = grp.userData.baseY + Math.sin(t * 2.2 + idx) * 0.35;
   });
 
   // Smooth camera transition
