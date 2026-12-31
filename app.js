@@ -132,6 +132,32 @@ const buildingTextures = createBuildingTextures();
 const roadTexture = createRoadTexture();
 const waterNormalTex = createWaterNormalTexture();
 
+function createGroundTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 256; i += 32) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 256);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(256, i);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.18, 0.18);
+  return tex;
+}
+const groundTexture = createGroundTexture();
+
 // --- Ocean (Pattaya Bay) ---
 const oceanGeo = new THREE.PlaneGeometry(320, 320, 48, 48);
 oceanGeo.rotateX(-Math.PI / 2);
@@ -176,9 +202,9 @@ const landGeo = new THREE.ExtrudeGeometry(landShape, {
 });
 landGeo.rotateX(Math.PI / 2);
 const landMat = new THREE.MeshStandardMaterial({
-  color: 0xd9f99d,
-  roughness: 0.85,
-  flatShading: true
+  color: 0xe2e8f0,
+  map: groundTexture,
+  roughness: 0.9
 });
 const landMesh = new THREE.Mesh(landGeo, landMat);
 landMesh.position.y = 1.1;
@@ -215,9 +241,16 @@ hill.castShadow = true;
 hill.receiveShadow = true;
 scene.add(hill);
 
-// --- Roads ---
+// --- Roads & Sidewalks ---
 const roadMat = new THREE.MeshStandardMaterial({ map: roadTexture, roughness: 0.85 });
+const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
 function addRoad(x, z, w, l, rotY = 0) {
+  const sw = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.1, l + 0.9), sidewalkMat);
+  sw.position.set(x, 1.13, z);
+  sw.rotation.y = rotY;
+  sw.receiveShadow = true;
+  scene.add(sw);
+
   const geo = new THREE.BoxGeometry(w, 0.16, l);
   const mesh = new THREE.Mesh(geo, roadMat);
   mesh.position.set(x, 1.18, z);
@@ -225,6 +258,9 @@ function addRoad(x, z, w, l, rotY = 0) {
   mesh.receiveShadow = true;
   scene.add(mesh);
 }
+
+// Walking Street (South Pattaya pedestrian road)
+addRoad(-12, 22, 1.3, 18, 0.05);
 
 // Beach Road (North-South)
 addRoad(-12, -12, 1.4, 72, 0.04);
