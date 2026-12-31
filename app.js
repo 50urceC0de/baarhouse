@@ -204,8 +204,8 @@ groundTexture.anisotropy = maxAniso;
 const oceanGeo = new THREE.PlaneGeometry(320, 320, 48, 48);
 oceanGeo.rotateX(-Math.PI / 2);
 const oceanMat = new THREE.MeshStandardMaterial({
-  color: 0x0284c7,
-  roughness: 0.14,
+  color: 0x0891b2,
+  roughness: 0.12,
   metalness: 0.35,
   normalMap: waterNormalTex,
   normalScale: new THREE.Vector2(0.45, 0.45)
@@ -272,8 +272,8 @@ landGroup.add(beachMesh);
 // Pratumnak Hill (Green elevated hill)
 const hillGeo = new THREE.ConeGeometry(14, 7.5, 16);
 const hillMat = new THREE.MeshStandardMaterial({
-  color: 0x4ade80,
-  roughness: 0.85,
+  color: 0x15803d,
+  roughness: 0.9,
   flatShading: true
 });
 const hill = new THREE.Mesh(hillGeo, hillMat);
@@ -471,13 +471,58 @@ const landmarksData = [
 ];
 
 // Special 3D models for key landmarks
-// 1. Bali Hai Pier Jetty
+// 1. Bali Hai Pier Jetty & Blue Wave Plaza
 const pier = new THREE.Mesh(
   new THREE.BoxGeometry(10, 0.4, 2.2),
   new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 })
 );
 pier.position.set(-20, 0.6, 29);
 scene.add(pier);
+
+const plazaCanvas = document.createElement('canvas');
+plazaCanvas.width = 256;
+plazaCanvas.height = 256;
+const pctx = plazaCanvas.getContext('2d');
+pctx.fillStyle = '#0284c7';
+pctx.fillRect(0, 0, 256, 256);
+pctx.strokeStyle = '#38bdf8';
+pctx.lineWidth = 14;
+for (let r = 30; r < 220; r += 36) {
+  pctx.beginPath();
+  pctx.arc(128, 128, r, 0, Math.PI * 2);
+  pctx.stroke();
+}
+const plazaTex = new THREE.CanvasTexture(plazaCanvas);
+const plazaMesh = new THREE.Mesh(
+  new THREE.CircleGeometry(4.2, 24),
+  new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.6 })
+);
+plazaMesh.rotation.x = -Math.PI / 2;
+plazaMesh.position.set(-16.5, 1.43, 29);
+scene.add(plazaMesh);
+
+// "PATTAYA city" Sign on Pratumnak Hill
+const signCanvas = document.createElement('canvas');
+signCanvas.width = 512;
+signCanvas.height = 128;
+const sctx = signCanvas.getContext('2d');
+sctx.fillStyle = 'rgba(0,0,0,0)';
+sctx.clearRect(0, 0, 512, 128);
+sctx.font = 'bold 68px sans-serif';
+sctx.textAlign = 'center';
+sctx.textBaseline = 'middle';
+sctx.fillStyle = '#f8fafc';
+sctx.shadowColor = '#f43f5e';
+sctx.shadowBlur = 14;
+sctx.fillText('PATTAYA city', 256, 64);
+const signTex = new THREE.CanvasTexture(signCanvas);
+const signMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(11, 2.8),
+  new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide })
+);
+signMesh.position.set(-15, 7.6, 33);
+signMesh.rotation.y = -0.35;
+scene.add(signMesh);
 
 // 2. Sanctuary of Truth stylized spire
 const templeBase = new THREE.Mesh(
