@@ -261,6 +261,14 @@ function addRoad(x, z, w, l, rotY = 0) {
 
 // Walking Street (South Pattaya pedestrian road)
 addRoad(-12, 22, 1.3, 18, 0.05);
+// Third Road (North-South)
+addRoad(10, -12, 1.4, 78, 0);
+// Jomtien Beach Road
+addRoad(-15, 68, 1.4, 34, -0.05);
+// East-West Sois across the city
+for (let z = -54; z <= 20; z += 11) {
+  addRoad(6, z, 36, 1.1, 0);
+}
 
 // Beach Road (North-South)
 addRoad(-12, -12, 1.4, 72, 0.04);
