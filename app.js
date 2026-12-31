@@ -245,15 +245,15 @@ scene.add(hill);
 const roadMat = new THREE.MeshStandardMaterial({ map: roadTexture, roughness: 0.85 });
 const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
 function addRoad(x, z, w, l, rotY = 0) {
-  const sw = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.1, l + 0.9), sidewalkMat);
-  sw.position.set(x, 1.13, z);
+  const sw = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.08, l + 0.9), sidewalkMat);
+  sw.position.set(x, 1.42, z);
   sw.rotation.y = rotY;
   sw.receiveShadow = true;
   scene.add(sw);
 
-  const geo = new THREE.BoxGeometry(w, 0.16, l);
+  const geo = new THREE.BoxGeometry(w, 0.1, l);
   const mesh = new THREE.Mesh(geo, roadMat);
-  mesh.position.set(x, 1.18, z);
+  mesh.position.set(x, 1.46, z);
   mesh.rotation.y = rotY;
   mesh.receiveShadow = true;
   scene.add(mesh);
@@ -477,7 +477,7 @@ for (let i = 0; i < 8; i++) {
   const onBeachRd = i % 2 === 0;
   const x = onBeachRd ? -12 : -3;
   const z = -42 + i * 10;
-  car.position.set(x, 1.45, z);
+  car.position.set(x, 1.72, z);
   car.castShadow = true;
   scene.add(car);
   cars.push({ mesh: car, dir: onBeachRd ? 1 : -1, speed: 4 + (i % 3) });
@@ -663,7 +663,7 @@ ring.position.y = 0.05;
 
 player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm, ring);
 player.scale.set(0.28, 0.28, 0.28);
-player.position.set(-13, 1.25, 15);
+player.position.set(-13, 1.52, 15);
 scene.add(player);
 
 // Keyboard & Walk Mode State
@@ -752,13 +752,13 @@ function animate() {
   }
 
   // Player Jump (Space)
-  if (keys['Space'] && player.position.y <= 1.26) {
+  if (keys['Space'] && player.position.y <= 1.53) {
     playerVelY = 4.5;
   }
   playerVelY -= 14 * dt;
   player.position.y += playerVelY * dt;
-  if (player.position.y < 1.25) {
-    player.position.y = 1.25;
+  if (player.position.y < 1.52) {
+    player.position.y = 1.52;
     playerVelY = 0;
   }
 
