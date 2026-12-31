@@ -26,7 +26,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.maxPolarAngle = Math.PI / 2.05;
-controls.minDistance = 3;
+controls.minDistance = 1.2;
 controls.maxDistance = 160;
 controls.target.set(0, 2, 0);
 
@@ -618,7 +618,7 @@ ring.rotation.x = -Math.PI / 2;
 ring.position.y = 0.05;
 
 player.add(torso, head, cap, leftLeg, rightLeg, leftArm, rightArm, ring);
-player.scale.set(0.65, 0.65, 0.65);
+player.scale.set(0.28, 0.28, 0.28);
 player.position.set(-13, 1.25, 15);
 scene.add(player);
 
@@ -632,8 +632,8 @@ walkModeBtn.addEventListener('click', () => {
   walkMode = !walkMode;
   walkModeBtn.classList.toggle('active', walkMode);
   if (walkMode) {
-    targetCamPos = new THREE.Vector3(player.position.x - 3.5, player.position.y + 2.4, player.position.z + 3.5);
-    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+    targetCamPos = new THREE.Vector3(player.position.x - 1.8, player.position.y + 1.0, player.position.z + 1.8);
+    targetLookAt = player.position.clone().add(new THREE.Vector3(0, 0.4, 0));
   }
 });
 
@@ -672,7 +672,7 @@ function animate() {
     moveDir.addScaledVector(camRight, sideInput);
     moveDir.normalize();
 
-    const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 11 : 6;
+    const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 6.0 : 3.2;
     const step = moveDir.clone().multiplyScalar(speed * dt);
     player.position.add(step);
     player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 85);
@@ -682,12 +682,12 @@ function animate() {
       const backX = -Math.sin(player.rotation.y);
       const backZ = -Math.cos(player.rotation.y);
       const desiredCam = new THREE.Vector3(
-        player.position.x + backX * 4.2,
-        player.position.y + 2.4,
-        player.position.z + backZ * 4.2
+        player.position.x + backX * 1.8,
+        player.position.y + 1.0,
+        player.position.z + backZ * 1.8
       );
       camera.position.lerp(desiredCam, 0.08);
-      controls.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 1.0, player.position.z), 0.15);
+      controls.target.lerp(new THREE.Vector3(player.position.x, player.position.y + 0.4, player.position.z), 0.15);
     }
 
     // Face movement direction
@@ -709,9 +709,9 @@ function animate() {
 
   // Player Jump (Space)
   if (keys['Space'] && player.position.y <= 1.26) {
-    playerVelY = 8.5;
+    playerVelY = 4.5;
   }
-  playerVelY -= 22 * dt;
+  playerVelY -= 14 * dt;
   player.position.y += playerVelY * dt;
   if (player.position.y < 1.25) {
     player.position.y = 1.25;
