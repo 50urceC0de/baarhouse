@@ -50,29 +50,46 @@ scene.add(sunLight);
 const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x334155, 0.45);
 scene.add(hemiLight);
 
-// --- Procedural Canvas Textures ---
+// --- Procedural Canvas Textures (High-Detail) ---
 function createBuildingTextures() {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(0, 0, 128, 256);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(0, 0, 256, 512);
+
+  // Subtle concrete panel lines
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < 512; y += 32) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
 
   const ec = document.createElement('canvas');
-  ec.width = 128;
-  ec.height = 256;
+  ec.width = 256;
+  ec.height = 512;
   const ectx = ec.getContext('2d');
   ectx.fillStyle = '#000000';
-  ectx.fillRect(0, 0, 128, 256);
+  ectx.fillRect(0, 0, 256, 512);
 
-  for (let y = 10; y < 246; y += 18) {
-    for (let x = 10; x < 118; x += 20) {
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(x, y, 12, 11);
+  for (let y = 10; y < 502; y += 32) {
+    for (let x = 12; x < 244; x += 36) {
+      const grad = ctx.createLinearGradient(x, y, x, y + 20);
+      grad.addColorStop(0, '#1e293b');
+      grad.addColorStop(1, '#334155');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, 24, 20);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, 24, 20);
+
       if (Math.random() > 0.35) {
         ectx.fillStyle = Math.random() > 0.2 ? '#fde047' : '#38bdf8';
-        ectx.fillRect(x, y, 12, 11);
+        ectx.fillRect(x + 2, y + 2, 20, 16);
       }
     }
   }
@@ -85,17 +102,31 @@ function createBuildingTextures() {
 
 function createRoadTexture() {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#1e293b';
-  ctx.fillRect(0, 0, 128, 256);
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillRect(0, 0, 6, 256);
-  ctx.fillRect(122, 0, 6, 256);
+  ctx.fillRect(0, 0, 256, 512);
+
+  // Asphalt grain noise
+  for (let i = 0; i < 3500; i++) {
+    const v = 25 + Math.floor(Math.random() * 25);
+    ctx.fillStyle = `rgb(${v},${v + 5},${v + 12})`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 512, 2, 2);
+  }
+
+  // Curbs & yellow edge lines
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(0, 0, 10, 512);
+  ctx.fillRect(246, 0, 10, 512);
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(16, 0, 4, 512);
+  ctx.fillRect(236, 0, 4, 512);
+
+  // Dashed white center line
   ctx.fillStyle = '#f8fafc';
-  for (let y = 16; y < 256; y += 48) {
-    ctx.fillRect(61, y, 6, 24);
+  for (let y = 20; y < 512; y += 64) {
+    ctx.fillRect(124, y, 8, 32);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -244,16 +275,16 @@ scene.add(hill);
 // --- Roads & Sidewalks ---
 const roadMat = new THREE.MeshStandardMaterial({ map: roadTexture, roughness: 0.85 });
 const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
-function addRoad(x, z, w, l, rotY = 0) {
+function addRoad(x, z, w, l, rotY = 0, isCrossStreet = false) {
   const sw = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.08, l + 0.9), sidewalkMat);
-  sw.position.set(x, 1.42, z);
+  sw.position.set(x, 1.41, z);
   sw.rotation.y = rotY;
   sw.receiveShadow = true;
   scene.add(sw);
 
   const geo = new THREE.BoxGeometry(w, 0.1, l);
   const mesh = new THREE.Mesh(geo, roadMat);
-  mesh.position.set(x, 1.46, z);
+  mesh.position.set(x, isCrossStreet ? 1.455 : 1.465, z);
   mesh.rotation.y = rotY;
   mesh.receiveShadow = true;
   scene.add(mesh);
@@ -267,7 +298,7 @@ addRoad(10, -12, 1.4, 78, 0);
 addRoad(-15, 68, 1.4, 34, -0.05);
 // East-West Sois across the city
 for (let z = -54; z <= 20; z += 11) {
-  addRoad(6, z, 36, 1.1, 0);
+  addRoad(6, z, 36, 1.1, 0, true);
 }
 
 // Beach Road (North-South)
